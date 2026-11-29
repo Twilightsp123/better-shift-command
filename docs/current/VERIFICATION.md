@@ -1,5 +1,7 @@
 # BSC — corrected verification and evidence gates
 
+**2026-11-29 R100:** 46/46 exact original instruction bytes/LLVM starts, 3 constructor vtable LEA targets, 4 relative calls; 29/29 local synthetic tests. Actual Windows PSS smoke and full owned-child extractor test remain separate gates, not gameplay validation. [R100](N1_R100_PSS_CLONE_DIAGNOSTIC_PROTOTYPE_20261129.md).
+
 **2026-11-29 R99：** 直接以用户真实原 EXE SHA `9bd58c63bd7fc5c9909b3d3d9b6b7a6ae4eac784369bf91a9e53c3e9f42be496` 执行本地审计：20个受限LLVM范围（15 unwind、5叶），110/110 原始字节/指令起点，24/24 E8、6/6 vtable、5/5 Root update直接E8 调用。完整本地20/20测试通过（含真实EXE及篡改call目标拒绝）；无EXE 18 PASS/2 SKIP。公共仓库同步18项离线逻辑控制及源判别器；完整私有验证器、ASM与manifest在R99 ZIP。**R98历史ZIP backing bytes取回失败，未嵌套；没有实际游戏采样或补丁，不证明根因或CI状态。** [R99](N1_R99_SLOT_SERIAL_NATIVE_QUEUE_TRANSITION_20261129.md)。
 
 

@@ -1,5 +1,7 @@
 # BSC Native Shift Behavior Patch — corrected implementation plan (9.0.3)
 
+**2026-11-29 R100 finite gate:** replace unbounded scheduler reverse engineering with a PSS clone prototype and a Windows owned-child isolation test. Do not collect from WH3 until the full synthetic extractor passes and acquisition/overhead/compatibility are reviewed. Clone consistency is not engine-Tick synchronization. [R100](N1_R100_PSS_CLONE_DIAGNOSTIC_PROTOTYPE_20261129.md).
+
 **2026-11-29 R99 止损与实际完成条件：** 不再安排新的调度器上游枚举轮次。R99 已有构造序号及 ring/alias 身份校验，并找到调度前原生重建和状态交接的可证伪条件。此处静态研究仍不足以决定修补。首先检查既有可信动态记录是否有与当前EXE兼容的同成员 world goal/phase/position 证据（旧 V3 原始日志目前未取得）；若无，只允许在安全采样/ABI/生命周期通过后使用一次综合诊断，确认/排除 H99 并区分目标生成、相位、运动三类分歧。第二次仅给通过安全审核的可逆局部补丁做同场景验证。任何未通过门槛或无法取得动态证据的情况明确 BLOCKED，不能继续用更多RVA替代因果，不能预先保证修复轮数或日期。见 [R99](N1_R99_SLOT_SERIAL_NATIVE_QUEUE_TRANSITION_20261129.md)。
 
 

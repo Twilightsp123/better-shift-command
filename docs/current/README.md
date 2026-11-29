@@ -1,5 +1,7 @@
 # BSC — Original WH3 Shift formation-coherence research (9.0.3)
 
+**2026-11-29 R100 — PSS clone diagnostic prototype:** [R100](N1_R100_PSS_CLONE_DIAGNOSTIC_PROTOTYPE_20261129.md). Stops scheduler expansion; 46 original instruction checks and 29 local synthetic tests pass. Windows owned-child test is required; no WH3 acquisition or patch authorized. GitHub contains the isolated backend/smoke; full prototype is in the local research package.
+
 **2026-11-29 R99（原生 MOVE 构造序号、槽位身份和调度前队列重建；停止调度器支线）：** [真实 EXE 基础构造 `0x0300D8C8` 从 `[Root+0x38]→+0x440→+0x9C` 读取 DWORD 旧值、递增并将旧值写 `slot+0x08`；结合 40×0x120 内嵌环与 `task+0x80` 的 alias，可在既有可信记录中区分部分槽位复用。Root update 先 `0x03048874→0x03049440`，可条件性清理并原生 append 重构 MOVE，后 `0x03048880→0x03048624` 调度。](N1_R99_SLOT_SERIAL_NATIVE_QUEUE_TRANSITION_20261129.md) 110/110 原码与 LLVM 起点、24 E8、6 vtable、20范围、15 unwind；本地20/20，公共离线18 PASS/2 SKIP。外层5 E8 已核实，**不证明排他线程/Group寿命/真实Shift路段；构造序号≠route generation。停止无界上游调度逆向，回到可证伪的成员目标/阶段分歧。** [离线身份判别器](../../maintenance_tools/native_shift_re/r99_slot_identity.py) · [离线测试](../../tests/test_n1_r99_slot_identity.py)。SEARCH_CANDIDATE=false；ROOT_CAUSE_PROVEN=false；GAMEPLAY_FIX_PROVEN=false。
 
 

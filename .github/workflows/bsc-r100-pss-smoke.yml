@@ -1,0 +1,22 @@
+name: BSC R100 isolated PSS smoke
+on:
+  push:
+    branches:
+      - research/n1-native-shift-behavior-patch-20261009
+    paths:
+      - maintenance_tools/native_shift_re/r100_pss/**
+      - .github/workflows/bsc-r100-pss-smoke.yml
+permissions:
+  contents: read
+jobs:
+  owned-child:
+    runs-on: windows-2022
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Owned synthetic child only
+        run: python maintenance_tools/native_shift_re/r100_pss/pss_smoke.py --self-test

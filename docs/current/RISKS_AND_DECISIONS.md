@@ -1,5 +1,7 @@
 # Open Issues, Evidence Grades and Decision Log
 
+**2026-11-29 R100:** PSS private-page clone may reduce live traversal hazards, but a snapshot can preserve partially committed goal XYZ/reference state; a pointer, serial or snapshot cannot prove route-leg identity. No game PID CLI, Hook, memory writes, dumps, or elevated privileges. H99 remains unobserved. [R100](N1_R100_PSS_CLONE_DIAGNOSTIC_PROTOTYPE_20261129.md).
+
 **2026-11-29 R99 强制停止调度器支线：** Root 外层两个函数的5个真实 E8 调用并不证明唯一线程或成员寿命。`slot+0x08` 是特定基础构造路径下由 G+0x9C DWORD 自增分配的旧值，不能当作全局唯一线程安全 ID 或 route-leg generation；task+0x80 仍是可变别名。`Root+0x288` 的 ring 与 alias `Root+0x340+0x120*i`、entry+0x118、MOVE vtable/序号/上下文的联合检查可排除部分旧槽位误归属，不能自动授权采样。`0x03049440` 调度前的有条件清队列、原生 append 与另一路状态交接必须分开；未证实际 Shift 命中，不能强制禁止原生恢复/交接。H99：仅当同实例观测发现这类重构/交接先于 world goal/phase 异常时才升级候选，否则排除。见 [R99](N1_R99_SLOT_SERIAL_NATIVE_QUEUE_TRANSITION_20261129.md)。
 
 
