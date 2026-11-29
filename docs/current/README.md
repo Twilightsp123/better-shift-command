@@ -1,5 +1,8 @@
 # BSC — Original WH3 Shift formation-coherence research (9.0.3)
 
+**2026-11-29 R99（原生 MOVE 构造序号、槽位身份和调度前队列重建；停止调度器支线）：** [真实 EXE 基础构造 `0x0300D8C8` 从 `[Root+0x38]→+0x440→+0x9C` 读取 DWORD 旧值、递增并将旧值写 `slot+0x08`；结合 40×0x120 内嵌环与 `task+0x80` 的 alias，可在既有可信记录中区分部分槽位复用。Root update 先 `0x03048874→0x03049440`，可条件性清理并原生 append 重构 MOVE，后 `0x03048880→0x03048624` 调度。](N1_R99_SLOT_SERIAL_NATIVE_QUEUE_TRANSITION_20261129.md) 110/110 原码与 LLVM 起点、24 E8、6 vtable、20范围、15 unwind；本地20/20，公共离线18 PASS/2 SKIP。外层5 E8 已核实，**不证明排他线程/Group寿命/真实Shift路段；构造序号≠route generation。停止无界上游调度逆向，回到可证伪的成员目标/阶段分歧。** [离线身份判别器](../../maintenance_tools/native_shift_re/r99_slot_identity.py) · [离线测试](../../tests/test_n1_r99_slot_identity.py)。SEARCH_CANDIDATE=false；ROOT_CAUSE_PROVEN=false；GAMEPLAY_FIX_PROVEN=false。
+
+
 **2026-11-20 R98（首次静态闭合有类型 shortTask 调度器）：** [原版 EXE 证明 Root ctor `Root+0x280=&Root+0x2FA0` → QueueEntry+0x10 → MOVE_slot+0x18 → arena 的 16B shortTask 登记记录；Root 更新 `0x03048880→0x03048624` 从同一 arena 读取任务，记录栈尾通过具体任务 vtable+0x10 调 `0x02F5B1E4`，非栈尾同类任务 vtable+0x18 是 RET。](N1_R98_TYPED_SHORTTASK_ARENA_DISPATCH_20261120.md) callback+完成位 `task+0x18`→有门槛的尾部清退同样闭合。**R97 调度器未知已解决（仅静态），但线程排他、Group/member 寿命、queued Shift route generation 仍未知，不装 Hook/不发补丁。** 本地 15范围/326 opcode+LLVM起点、9 E8、5 vtable、27锚点/12 PE unwind，32/32测试；公共28PASS/4SKIP。[公开原生契约](../../tests/test_n1_r98_root_arena_scheduler_contract.py)。`SEARCH_CANDIDATE=false/ROOT_CAUSE_PROVEN=false/GAMEPLAY_FIX_PROVEN=false`。
 
 
