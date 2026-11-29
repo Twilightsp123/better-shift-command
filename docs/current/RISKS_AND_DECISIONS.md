@@ -1,5 +1,8 @@
 # Open Issues, Evidence Grades and Decision Log
 
+**2026-11-29 R99 强制停止调度器支线：** Root 外层两个函数的5个真实 E8 调用并不证明唯一线程或成员寿命。`slot+0x08` 是特定基础构造路径下由 G+0x9C DWORD 自增分配的旧值，不能当作全局唯一线程安全 ID 或 route-leg generation；task+0x80 仍是可变别名。`Root+0x288` 的 ring 与 alias `Root+0x340+0x120*i`、entry+0x118、MOVE vtable/序号/上下文的联合检查可排除部分旧槽位误归属，不能自动授权采样。`0x03049440` 调度前的有条件清队列、原生 append 与另一路状态交接必须分开；未证实际 Shift 命中，不能强制禁止原生恢复/交接。H99：仅当同实例观测发现这类重构/交接先于 world goal/phase 异常时才升级候选，否则排除。见 [R99](N1_R99_SLOT_SERIAL_NATIVE_QUEUE_TRANSITION_20261129.md)。
+
+
 **2026-11-20 R98 原生调度器真正类型化（决策）：** R97 对 `0x02F5B1E4` 的 E8 直接扫描为0是正常的：当前确切执行者 `0x03048624` 通过 `CALL [task_vptr+0x10]` 间接调用。构造时 `Root+0x280=&Root+0x2FA0`，QueueEntry+0x10、MOVE_slot+0x18、0xA8 shortTask 分配与 `Root update 0x03048880` 都指向同一 arena。`arena+0x200+0x10*i` 是 16B 分配记录，`arena+0x240` 是记录数；栈尾任务走+0x10，其余走+0x18，具体 shortTask +0x18 是 no-op。task+0x18 完成后可由 0x03048692→0x02F54D58 清退。**`arena+0x250/+0x251/+0x254` 只是本局部代码的状态字节，不能凭此认定多线程锁、Group pin、Shift route generation 或安全 Hook**；R94 池化 Group ABA/ R97 task+0x80 可变别名风险不变。见 [R98](N1_R98_TYPED_SHORTTASK_ARENA_DISPATCH_20261120.md)。
 
 
