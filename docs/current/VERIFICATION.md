@@ -1,5 +1,8 @@
 # BSC — corrected verification and evidence gates
 
+**2026-11-29 R99：** 直接以用户真实原 EXE SHA `9bd58c63bd7fc5c9909b3d3d9b6b7a6ae4eac784369bf91a9e53c3e9f42be496` 执行本地审计：20个受限LLVM范围（15 unwind、5叶），110/110 原始字节/指令起点，24/24 E8、6/6 vtable、5/5 Root update直接E8 调用。完整本地20/20测试通过（含真实EXE及篡改call目标拒绝）；无EXE 18 PASS/2 SKIP。公共仓库同步18项离线逻辑控制及源判别器；完整私有验证器、ASM与manifest在R99 ZIP。**R98历史ZIP backing bytes取回失败，未嵌套；没有实际游戏采样或补丁，不证明根因或CI状态。** [R99](N1_R99_SLOT_SERIAL_NATIVE_QUEUE_TRANSITION_20261129.md)。
+
+
 **2026-11-20 R98 匹配原 EXE 的有类型调度静态验证：** SHA `9bd58c63bd7fc5c9909b3d3d9b6b7a6ae4eac784369bf91a9e53c3e9f42be496`，AMD64/ImageBase `0x140000000`。15 个受限函数/代码范围 **326/326 完整原始字节与 LLVM 真实起点；9/9 E8、5/5具体 shortTask vtable 指针、27/27原生语义锚点、12个有 PE unwind 的不同函数范围**。真实 EXE **32/32 unittest**，公共模式 **28 PASS/4 SKIP**。负对照包含同一 arena 不同 route、同一 Group 地址不同 incarnation、错误 EXE 和篡改 manifest fail-closed。**只证原生静态调用，未证实际 Shift 时序、工作线程、寿命锁、群体挤压根因，也未进行 gameplay 修复测试**。 [R98 报告](N1_R98_TYPED_SHORTTASK_ARENA_DISPATCH_20261120.md) · [公共契约测试](../../tests/test_n1_r98_root_arena_scheduler_contract.py)。
 
 
