@@ -1,5 +1,8 @@
 # BSC Native Shift Behavior Patch — corrected implementation plan (9.0.3)
 
+**2026-11-29 R99 止损与实际完成条件：** 不再安排新的调度器上游枚举轮次。R99 已有构造序号及 ring/alias 身份校验，并找到调度前原生重建和状态交接的可证伪条件。此处静态研究仍不足以决定修补。首先检查既有可信动态记录是否有与当前EXE兼容的同成员 world goal/phase/position 证据（旧 V3 原始日志目前未取得）；若无，只允许在安全采样/ABI/生命周期通过后使用一次综合诊断，确认/排除 H99 并区分目标生成、相位、运动三类分歧。第二次仅给通过安全审核的可逆局部补丁做同场景验证。任何未通过门槛或无法取得动态证据的情况明确 BLOCKED，不能继续用更多RVA替代因果，不能预先保证修复轮数或日期。见 [R99](N1_R99_SLOT_SERIAL_NATIVE_QUEUE_TRANSITION_20261129.md)。
+
+
 **2026-11-20 R98 S1 调度所有者更新：** 之前缺少的具体短任务执行者已在原版 EXE 中静态闭合：`Root+0x2FA0` arena/queue slot→task 16B记录→`0x03048624`→shortTask vtable+0x10；任务结束的条件性回收已确认。**停止重复寻找 `0x02F5B1E4` 的 E8 / 其它裸 `FF 50 10`。** 下个有限审计只对 `0x0304874C` 的一个原生外层更新路径验证线程/对象排他及可供同一 MOVE slot 与 task 的真实 route generation；仍缺则停止 Hook 设计，不消耗用户实机机会，转向已知 world-goal/成员阶段首个分歧的离线证伪。至少 Group/member 存活保护与安全 Win64 ABI 验证前不安装 Hook，不破坏 CA Shift/RMB/ATTACK。见 [R98](N1_R98_TYPED_SHORTTASK_ARENA_DISPATCH_20261120.md)。
 
 
