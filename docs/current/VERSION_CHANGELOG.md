@@ -9,6 +9,25 @@ Canonical version ledger for all native milestones built on top of the R1–R100
 
 ---
 
+## `bsc-native-v4.2-1cc5f0d2` (Prototype) — 2026-12-27 (Feature Branch, Pre-Live-Test)
+- **Branch**: `feat/shift-attack-exit-7s` (branched from `milestone/native-shift-v4.1-1cc5f0d2` / `0ec6e03`)
+- **Target EXE**: `Warhammer3.exe` (`SHA256 = 1cc5f0d2...`, `TimeDateStamp = 0x6B12164D`, `SizeOfImage = 0x0FCEF000`)
+- **Primary Report**: [N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md](N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md)
+- **Source**: [src/native_bridge/experiments/shift_v4_2_attack_exit_1cc5f0d2/](../../src/native_bridge/experiments/shift_v4_2_attack_exit_1cc5f0d2/README.md)
+- **Summary of Changes**:
+  - Inherits all 5 frozen v4.1 sharp-turn hooks verbatim and adds **Hook 6 (`order_queue_ticker` @ `RVA 0x03022EA8`, 15B)** implementing **P2: Native `Shift ATTACK → EXIT MOVE` (7.0s pull-out, single pass, NO auto-looping)**.
+  - Eliminates all 4 historical Lua/CorePath BSC pitfalls natively:
+    1. **Zero `melee=true` 1.5s–5s lag**: reads real-time per-target physical weapon-reach contact directly from `Group + 0xCF0` (`+0xD04` count / `+0xD08` 16B entries), rebuilt from scratch every `100 ms` battle tick (`RVA 0x03D0F288`) by `0x1430B4688`.
+    2. **Chase-safe & target-specific**: only accumulates Battle Model Time when `entry.target_unit == AttackOrder->target_root` (`order+0x40`) and `engaged_members >= min_engaged` (`1/2/3` adaptive by squad size), and `top_task VTable == MeleeAttackShortTask (0x03AC6000)` with `bldg_target == nullptr`.
+    3. **Instant manual RMB cancel & zero 2nd-charge stale credit**: tracker strictly keyed by `(UnitRoot, monotonic order_serial, target_root)` and wiped on any manual override or order pop.
+    4. **Zero SC5 sticky-melee gap**: at `7000 ms` (configurable via `bsc_v4_set_attack_exit_ms(500..30000)` + flag bit 5 `0x20`) with a queued `MoveOrder (0x03912238)` next, synchronously calls CA's native 3-step teardown (`arena_clear 0x02FA718C` → `group_stop_reset 0x030B004C` → `group_member_stop 0x030B5DF4`) before marking `AttackOrder` complete so CA natively pops to `MoveOrder`.
+- **Verification**:
+  - Offline: `239/239` checks PASS (all 6 prologues byte-exact against `Warhammer3.exe`, all 10 Hook 6 anti-pitfall scenarios, `28.1M+` concurrent 4-thread stress calls) + DLL ABI smoke PASS (8 exports, `208 B` stats, `KERNEL32.dll` + Windows UCRT only).
+  - Live: **PENDING** user-approved battle test.
+- **Status**: `SEARCH_CANDIDATE = true` | `ROOT_CAUSE_PROVEN = true` *(historical P2/SC5 failure modes)* | `GAMEPLAY_FIX_PROVEN = false`.
+
+---
+
 ## `bsc-native-v4.1-1cc5f0d2` — 2026-12-27 (Frozen Milestone)
 - **Branch**: `milestone/native-shift-v4.1-1cc5f0d2`
 - **Target EXE**: `Warhammer3.exe` (`SHA256 = 1cc5f0d2...`, `TimeDateStamp = 0x6B12164D`, `SizeOfImage = 0x0FCEF000`)
