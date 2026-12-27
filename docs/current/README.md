@@ -1,4 +1,8 @@
-# BSC — Original WH3 Shift formation-coherence research (9.0.3)
+# BSC — Original WH3 Shift formation-coherence research (9.0.3+)
+
+**版本总览与变更台账：** [VERSION_CHANGELOG.md](VERSION_CHANGELOG.md)（每次里程碑与功能分支变更均记录在此，方便跨会话直接回溯）。
+
+**2026-12-27 R101 — Native Shift Fix v4.1 里程碑冻结（Method 1 + 统一 12m 拐角提交）：** [R101 里程碑报告](N1_R101_NATIVE_SHIFT_V4_1_CORNER_COMMIT_MILESTONE.md) · [原生源码与离线测试](../../src/native_bridge/experiments/shift_v4_1_1cc5f0d2/README.md)。锁定 `Warhammer3.exe` (`SHA256 = 1cc5f0d2...`, `TimeDateStamp = 0x6B12164D`)，实现 5 处可逆原生 Hook（`0x030BCB18` / `0x0328F664` / `0x032745F4` / `0x03272988` / `0x02F4B56C`），静态离线 `182/182` PASS（含 4,793 万次并发热装卸压测与 5 入口逐字节校核）+ ABI 冒烟 PASS。v4 实机 PSS 证明队内挤压归零（`48-cav` `0/80` 拥挤帧、`max_opp = 0`）并定位 `2–3s` 拐角停顿源于 Hook 2/3 阈值冲突叠加上原生军官 `m[0]` 不参与换排；v4.1 统一 `12.0m` 拐角提交后实机手感已确认良好，先冻结至里程碑分支 `milestone/native-shift-v4.1-1cc5f0d2` / 标签 `bsc-native-v4.1-1cc5f0d2`。`SEARCH_CANDIDATE=true`；`ROOT_CAUSE_PROVEN=false`；`GAMEPLAY_FIX_PROVEN=false`（待配对原版 A/B 量化回归）。
 
 **2026-11-29 R100 — PSS clone diagnostic prototype:** [R100](N1_R100_PSS_CLONE_DIAGNOSTIC_PROTOTYPE_20261129.md). Stops scheduler expansion; 46 original instruction checks and 29 local synthetic tests pass. Windows owned-child test is required; no WH3 acquisition or patch authorized. GitHub contains the isolated backend/smoke; full prototype is in the local research package.
 
