@@ -8,7 +8,10 @@ import os
 import sys
 
 DLL_PATH = os.path.abspath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "bsc_shift_fix_v4_2_1cc5f0d2.dll")
+    os.environ.get(
+        "BSC_V4_DLL_PATH",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "bsc_shift_fix_v4_2_1cc5f0d2.dll"),
+    )
 )
 KERNEL32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
@@ -70,6 +73,7 @@ class BscV4StatsSnapshot(ctypes.Structure):
         ("l6_attack_tracked", ctypes.c_uint64),
         ("l6_attack_engaged_ticks", ctypes.c_uint64),
         ("l6_attack_exits_triggered", ctypes.c_uint64),
+        ("l6_move_to_attack_handoffs", ctypes.c_uint64),
     ]
 
 class MODULEENTRY32W(ctypes.Structure):

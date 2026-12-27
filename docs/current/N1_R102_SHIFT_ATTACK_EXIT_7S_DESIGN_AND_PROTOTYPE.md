@@ -131,10 +131,24 @@ Executed on `2026-12-27` with MinGW-w64 `g++ -O2 -std=c++17 -Wall -Wextra -Werro
 
 ---
 
-## 5. Next Step (Live Validation Plan — User-Approved Only)
+## 5. Live-Test Discoveries & Refinements (`v4.2.1` → `v4.2.3` + `.pack` Candidate)
 
-`GAMEPLAY_FIX_PROVEN` remains `false` until live battle testing confirms:
-1. Cavalry `Shift: ATTACK infantry → MOVE back`: approach/chase does not consume the 7s timer; unit stays engaged ~7.0s after impact, then breaks melee cleanly (no SC5 sticky-melee pull-back) and pulls out smoothly without v4.1 regression.
-2. `Shift: ATTACK A1 → MOVE P1 → ATTACK A2 → MOVE P2`: `A2` holds a full fresh 7.0s (no stale credit).
-3. Manual RMB override during the 7.0s window immediately cancels pull-out.
-4. Plain `ATTACK` (no queued `MOVE`) and `Shift: MOVE → ATTACK` remain 100% vanilla.
+During live testing on `Warhammer3.exe` (`PID = 31228`), live read-only inspection + Ghidra verification immediately surfaced and resolved three real engine behaviors:
+
+1. **`v4.2.1` — `AttackOrder + 0x48` Field-Unit Targeting Descriptor**:
+   - Live slot inspection (`slot[22]` on 48-man cavalry `UnitRoot 0xF3E22ED0`) proved `order + 0x48` is NOT `nullptr` for field units—it points to a targeting descriptor object (`VT 0x03917108`), while `order + 0x40` IS the exact enemy `UnitRoot*` (`VT 0x03AC8400`) and `Member + 0x2E8 == UnitRoot*` (`Group + 0xCF0` never contains siege gates/walls). Removed the spurious `bldg_target == nullptr` check and widened `arena + 0x200` scan across all `0..task_cnt-1` slots.
+2. **`v4.2.2` — `UnitRoot + 0x3C78` Autonomous Melee FSM 2-Tick Queue Wipe**:
+   - Live queue history showed `l6_attack_exits_triggered` firing at exact `70` engaged ticks (`7.0s`), yet the queued `MoveOrder` vanished at `ticks = 2, c = 0` (`3/3` times).
+   - Ghidra decompilation of `FUN_143021c9c` + `FUN_143023bc8` + `FUN_143002628` + `FUN_143026b90` proved why: manual RMB moves set `UnitRoot + 0x2F94/+0x2F95` (`queue_ctx + 0x2D1C = 0x0101`), causing `FUN_143021c9c` to fire CA's native `NewPlayerOrder` event (`0x1F58`) and transition `UnitRoot + 0x3C78` out of `AUTO_MELEE_COMBAT`. When popping `AttackOrder` natively, `0x143022EA8` cleared `+0x2D1C = 0`, leaving `+0x3C78` in melee-counterattack mode so `FUN_143002628` wiped `MoveOrder` via `FUN_142ff940c` at tick 2.
+   - **Fix**: Write `*(uint16_t*)(queue_ctx + 0x2D1C) = 0x0101` immediately **after** `g_orig_order_queue_ticker` pops `AttackOrder` to `MoveOrder`. Live test immediately confirmed clean 7.0s pull-out (`l6_attack_engaged_ticks = 140`, `l6_attack_exits_triggered = 2`).
+3. **`v4.2.3` — Seamless `Shift MOVE → ATTACK` Momentum Handoff (Eliminates Pre-Attack Stall)**:
+   - User reported that units still paused/reformed before starting a queued `Shift: MOVE → ATTACK` (or `ATTACK1 → MOVE → ATTACK2`).
+   - Ghidra decompilation of `FUN_143023e34` + `AttackOrder->vt[0x38]` (`0x1408CF5C0`, returns `0`) vs `MoveOrder->vt[0x38]` (`0x1408CF5E0`, returns `1`) proved vanilla cannot route-chain `MOVE → ATTACK`, forcing full deceleration and formation settling before starting `AttackOrder`.
+   - **Fix**: Inside Hook 6 (toggleable via bit 6 `0x40`, tracked in `l6_move_to_attack_handoffs`), when `Slot[head] == MoveOrder` and `Slot[head+1] == AttackOrder`, hand off once the unit's active centroid enters `commit_r = clamp(speed * 1.35s, 7m, 13m)` (capped at `40%` of initial distance for short hops, `active_ticks >= 3`, and `dy < 5m` vertical wall guard) by clearing `MoveShortTask` and marking `MoveOrder` complete **without** stopping members. User confirmed live result: **"非常好"**.
+4. **Self-Contained Steam `.pack` Packaging (`luaopen_bsc_native_shift` + PFH5 Builder)**:
+   - Added thin native WH3 float32 Lua 5.1 entry (`luaopen_bsc_native_shift`) dynamically binding host `lua_*` symbols exported by `Warhammer3.exe` (`lua_pushnumber @ RVA 0x0183AC88` verified `movss [rax], xmm1`), pinning the DLL via `GET_MODULE_HANDLE_EX_FLAG_PIN`, and flushing per-unit caches on re-entry across consecutive battles.
+   - Added pure ~110-line Lua 5.1 bootstrap loader (`pack_builder/better_shift_command_loader.lua`, zero legacy Lua reissue) and deterministic PFH5 builder (`pack_builder/build_native_pack.py`), passing **`254 / 254`** offline checks + 9-export ABI smoke + PFH5 round-trip verification (`zzz_better_shift_command_steam.pack`, `912,098 B`, zero MinHook dependency).
+
+### Remaining Gate Before `main` Integration
+- Confirm self-contained `zzz_better_shift_command_steam.pack` dropped directly into `Warhammer3/data/` auto-materializes and loads `bsc_native_shift.dll` cleanly via `package.loadlib` with zero external injector.
+- `GAMEPLAY_FIX_PROVEN` remains `false` in formal metrics until paired vanilla vs patched PSS comparison is archived (live playtest qualitatively confirmed by user as **"非常好"**).

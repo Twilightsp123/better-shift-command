@@ -206,6 +206,7 @@ static constexpr size_t TASK_OFF_MOVE_MODE      = 0x48;
 static constexpr size_t TASK_OFF_CURSOR         = 0x60;
 static constexpr size_t TASK_OFF_AT_END         = 0x78;
 static constexpr size_t MEMBER_OFF_POS_X        = 0x88;  // float (world X, verified in 0x1430B626C)
+static constexpr size_t MEMBER_OFF_POS_Y        = 0x8C;  // float (world Y / height)
 static constexpr size_t MEMBER_OFF_POS_Z        = 0x90;  // float (world Z, verified in 0x1430B626C)
 static constexpr size_t MEMBER_OFF_HEADING_U16  = 0xB0;
 static constexpr size_t MEMBER_OFF_DETACHED     = 0x24C;
@@ -218,11 +219,14 @@ static constexpr size_t QUEUE_CAPACITY          = 40;
 static constexpr size_t QUEUE_SLOT_STRIDE       = 0x120;
 static constexpr size_t QUEUE_OFF_COUNT         = 0x2D10; // UnitRoot + 0x2F88
 static constexpr size_t QUEUE_OFF_HEAD          = 0x2D14; // UnitRoot + 0x2F8C
+static constexpr size_t QUEUE_OFF_NEW_ORDER_FLG = 0x2D1C; // uint16_t (UnitRoot + 0x2F94/+0x2F95): triggers FUN_143021c9c NewPlayerOrder (0x1F58) -> exits 0x3C78 melee FSM!
 static constexpr size_t SLOT_OFF_ORDER          = 0x18;
 static constexpr size_t SLOT_OFF_IS_COMPLETE    = 0x38;   // order + 0x20
+static constexpr size_t SLOT_OFF_ACTIVE_TICKS   = 0x3C;   // order + 0x24 (uint32_t ticks active)
 static constexpr size_t SLOT_OFF_VALID          = 0x118;
 static constexpr size_t SLOT_OFF_STARTED        = 0x119;
 static constexpr size_t ORDER_OFF_SERIAL        = 0x08;   // uint32_t monotonic serial ([BattleCtx+0x9C]++)
+static constexpr size_t ORDER_OFF_MOVE_POS_REC  = 0x40;   // WorldPosRec for MoveOrder (resolved via resolve_world_pos)
 static constexpr size_t ORDER_OFF_ATTACK_TARGET = 0x40;   // UnitRoot* target_root
 static constexpr size_t ORDER_OFF_ATTACK_BLDG   = 0x48;   // building/wall ptr (==0 for field unit attack)
 static constexpr size_t ARENA_OFF_TASK_RECS     = 0x200;  // 16B records { void* task; uint64_t sz; }
@@ -277,6 +281,7 @@ struct Telemetry {
     std::atomic<uint64_t> l6_attack_tracked{0};
     std::atomic<uint64_t> l6_attack_engaged_ticks{0};
     std::atomic<uint64_t> l6_attack_exits_triggered{0};
+    std::atomic<uint64_t> l6_move_to_attack_handoffs{0};
 };
 
 static Telemetry g_stats;
@@ -289,6 +294,7 @@ static std::atomic<bool> g_en_l2_cursor{true};
 static std::atomic<bool> g_en_l4{true};
 static std::atomic<bool> g_en_l1_wedge_skip{true};
 static std::atomic<bool> g_en_l6_attack_exit{true};
+static std::atomic<bool> g_en_l6_move_to_attack{true};
 static std::atomic<uint32_t> g_attack_exit_hold_ms{7000u}; // 7.0 seconds verified battle model time
 static std::atomic<int>  g_last_error{0};
 
@@ -1252,7 +1258,7 @@ static void __fastcall hooked_task_pre2(void* task) {
     if (group && route && cur_p->route && cur_p->seg) {
         auto* gb    = reinterpret_cast<uint8_t*>(group);
         uint32_t n  = *reinterpret_cast<const uint32_t*>(gb + GROUP_OFF_COUNT);
-        void** mems = *reinterpret_cast<void***>(gb + GROUP_OFF_MEMBERS);
+        void* const* mems = *reinterpret_cast<void* const* const*>(gb + GROUP_OFF_MEMBERS);
 
         if (n >= 4 && n <= 512 && mems) {
             uint8_t is_comp = g_api.route_is_complete(tb + TASK_OFF_ROUTE);
@@ -1428,6 +1434,77 @@ static void attack_cache_clear() {
     ReleaseSRWLockExclusive(&g_attack_lock);
 }
 
+// Per-(unit_root, move_serial) initial-distance cache for seamless Shift MOVE -> ATTACK handoff
+struct MoveHandoffEntry {
+    void*    unit_root    = nullptr;
+    uint32_t order_serial = 0;
+    float    init_dist    = 0.0f;
+    uint64_t stamp        = 0;
+};
+static constexpr size_t MOVE_HANDOFF_CAP = 128;
+static SRWLOCK g_move_handoff_lock = SRWLOCK_INIT;
+static MoveHandoffEntry g_move_handoff_cache[MOVE_HANDOFF_CAP];
+static uint64_t g_move_handoff_stamp = 1;
+
+static void move_handoff_cache_clear() {
+    AcquireSRWLockExclusive(&g_move_handoff_lock);
+    for (size_t i = 0; i < MOVE_HANDOFF_CAP; ++i) g_move_handoff_cache[i] = {};
+    g_move_handoff_stamp = 1;
+    ReleaseSRWLockExclusive(&g_move_handoff_lock);
+}
+
+static float move_handoff_get_or_init_dist(void* root, uint32_t serial, float cur_dist) {
+    AcquireSRWLockExclusive(&g_move_handoff_lock);
+    size_t match_idx = MOVE_HANDOFF_CAP, free_idx = MOVE_HANDOFF_CAP, oldest_idx = 0;
+    uint64_t oldest_stamp = UINT64_MAX;
+    for (size_t i = 0; i < MOVE_HANDOFF_CAP; ++i) {
+        if (g_move_handoff_cache[i].unit_root == root) match_idx = i;
+        if (g_move_handoff_cache[i].unit_root == nullptr && free_idx == MOVE_HANDOFF_CAP) free_idx = i;
+        if (g_move_handoff_cache[i].stamp < oldest_stamp) {
+            oldest_stamp = g_move_handoff_cache[i].stamp;
+            oldest_idx = i;
+        }
+    }
+    size_t idx = (match_idx < MOVE_HANDOFF_CAP) ? match_idx
+               : ((free_idx < MOVE_HANDOFF_CAP) ? free_idx : oldest_idx);
+    if (match_idx == MOVE_HANDOFF_CAP || g_move_handoff_cache[idx].order_serial != serial) {
+        g_move_handoff_cache[idx] = { root, serial, cur_dist, ++g_move_handoff_stamp };
+    } else {
+        g_move_handoff_cache[idx].stamp = ++g_move_handoff_stamp;
+    }
+    float init_d = g_move_handoff_cache[idx].init_dist;
+    ReleaseSRWLockExclusive(&g_move_handoff_lock);
+    return init_d;
+}
+
+static bool compute_group_active_centroid(const void* grp, float& out_x, float& out_y, float& out_z) {
+    if (!grp) return false;
+    const auto* gb = reinterpret_cast<const uint8_t*>(grp);
+    uint32_t n = *reinterpret_cast<const uint32_t*>(gb + GROUP_OFF_COUNT);
+    void* const* mems = *reinterpret_cast<void* const* const*>(gb + GROUP_OFF_MEMBERS);
+    if (n == 0u || n > 512u || !mems) return false;
+    uint32_t step = (n > 32u) ? (n / 32u) : 1u;
+    float sx = 0.0f, sy = 0.0f, sz = 0.0f;
+    uint32_t cnt = 0u;
+    for (uint32_t i = 0u; i < n && cnt < 32u; i += step) {
+        if (!mems[i]) continue;
+        const auto* mb = reinterpret_cast<const uint8_t*>(mems[i]);
+        if (*reinterpret_cast<const uint8_t*>(mb + MEMBER_OFF_DETACHED) != 0 && n > 1u) continue;
+        float mx = *reinterpret_cast<const float*>(mb + MEMBER_OFF_POS_X);
+        float my = *reinterpret_cast<const float*>(mb + MEMBER_OFF_POS_Y);
+        float mz = *reinterpret_cast<const float*>(mb + MEMBER_OFF_POS_Z);
+        if (!std::isfinite(mx) || !std::isfinite(my) || !std::isfinite(mz)) continue;
+        sx += mx; sy += my; sz += mz;
+        ++cnt;
+    }
+    if (cnt == 0u) return false;
+    float inv = 1.0f / static_cast<float>(cnt);
+    out_x = sx * inv;
+    out_y = sy * inv;
+    out_z = sz * inv;
+    return true;
+}
+
 static void attack_cache_clear_root(void* root) {
     if (!root || g_attack_cache_live.load(std::memory_order_relaxed) == 0) return;
     AcquireSRWLockExclusive(&g_attack_lock);
@@ -1531,6 +1608,7 @@ static void __fastcall hooked_order_queue_ticker(void* queue_ctx) {
     uint32_t q_head  = *reinterpret_cast<const uint32_t*>(qb + QUEUE_OFF_HEAD);
 
     bool kept_active_melee_attack = false;
+    bool triggered_attack_exit    = false;
 
     if (root && arena && q_count > 0 && q_count <= QUEUE_CAPACITY && q_head < QUEUE_CAPACITY) {
         uint8_t* head_slot  = qb + QUEUE_OFF_SLOTS + static_cast<size_t>(q_head) * QUEUE_SLOT_STRIDE;
@@ -1543,22 +1621,26 @@ static void __fastcall hooked_order_queue_ticker(void* queue_ctx) {
 
         if (valid == 1 && started == 1 && is_complete == 0 && head_vt == g_api.vtable_attack_order) {
             void* target_root = *reinterpret_cast<void* const*>(head_order + ORDER_OFF_ATTACK_TARGET);
-            void* bldg_target = *reinterpret_cast<void* const*>(head_order + ORDER_OFF_ATTACK_BLDG);
 
-            // Verify active shortTask in arena is MeleeAttackShortTask (excludes ranged attacks & siege!)
+            // Verify MeleeAttackShortTask is active in UnitRoot's arena (excludes ranged attacks!)
+            // Note: order+0x48 is a non-null targeting descriptor (VT 0x03917108) even on field units,
+            // while buildings/gates never appear in Group+0xCF0 (which only stores enemy UnitRoot*).
             auto* ab = reinterpret_cast<const uint8_t*>(arena);
             uint32_t task_cnt = *reinterpret_cast<const uint32_t*>(ab + ARENA_OFF_TASK_COUNT);
             bool is_melee_task = false;
             if (task_cnt > 0 && task_cnt <= 32u) {
-                void* top_task = *reinterpret_cast<void* const*>(
-                    ab + ARENA_OFF_TASK_RECS + static_cast<size_t>(task_cnt - 1u) * 0x10u);
-                if (top_task != nullptr &&
-                    *reinterpret_cast<const uintptr_t*>(top_task) == g_api.vtable_melee_shorttask) {
-                    is_melee_task = true;
+                for (uint32_t ti = 0; ti < task_cnt; ++ti) {
+                    void* tptr = *reinterpret_cast<void* const*>(
+                        ab + ARENA_OFF_TASK_RECS + static_cast<size_t>(ti) * 0x10u);
+                    if (tptr != nullptr &&
+                        *reinterpret_cast<const uintptr_t*>(tptr) == g_api.vtable_melee_shorttask) {
+                        is_melee_task = true;
+                        break;
+                    }
                 }
             }
 
-            if (target_root != nullptr && bldg_target == nullptr && is_melee_task) {
+            if (target_root != nullptr && is_melee_task) {
                 kept_active_melee_attack = true;
                 uint32_t serial = *reinterpret_cast<const uint32_t*>(head_order + ORDER_OFF_SERIAL);
                 void* grp = *reinterpret_cast<void* const*>(
@@ -1601,7 +1683,58 @@ static void __fastcall hooked_order_queue_ticker(void* queue_ctx) {
                         g_api.group_member_stop(grp, 0u);
                         *(head_slot + SLOT_OFF_IS_COMPLETE) = 1;
                         attack_cache_clear_root(root);
+                        triggered_attack_exit = true;
                         g_stats.l6_attack_exits_triggered.fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+            }
+        } else if (g_en_l6_move_to_attack.load(std::memory_order_acquire) &&
+                   valid == 1 && started == 1 && is_complete == 0 &&
+                   head_vt == g_api.vtable_move_order && q_count >= 2u &&
+                   g_api.resolve_world_pos != nullptr) {
+            // Seamless Shift MOVE -> ATTACK Handoff (eliminates vanilla 2-4s stop-and-reform stall before AttackOrder!):
+            // Because AttackOrder->vt[0x38] returns 0 (non-chainable), vanilla MoveOrder waits until every soldier
+            // brakes to 0 m/s and reforms at the exact waypoint before starting AttackOrder.
+            // Handing off right before deceleration (~1.25s travel / 7..13m, capped at 40% of initial distance)
+            // preserves full momentum into the AttackOrder charge while keeping the unit's planned flanking arc!
+            uint32_t next_idx = (q_head + 1u >= QUEUE_CAPACITY) ? 0u : (q_head + 1u);
+            uint8_t* next_slot  = qb + QUEUE_OFF_SLOTS + static_cast<size_t>(next_idx) * QUEUE_SLOT_STRIDE;
+            uint8_t* next_order = next_slot + SLOT_OFF_ORDER;
+            uint32_t active_ticks = *reinterpret_cast<const uint32_t*>(head_slot + SLOT_OFF_ACTIVE_TICKS);
+
+            if (*(next_slot + SLOT_OFF_VALID) == 1 &&
+                *reinterpret_cast<const uintptr_t*>(next_order) == g_api.vtable_attack_order &&
+                *reinterpret_cast<void* const*>(next_order + ORDER_OFF_ATTACK_TARGET) != nullptr) {
+                void* grp = *reinterpret_cast<void* const*>(
+                    reinterpret_cast<const uint8_t*>(root) + ROOT_OFF_GROUP);
+                float cx = 0.0f, cy = 0.0f, cz = 0.0f;
+                if (compute_group_active_centroid(grp, cx, cy, cz)) {
+                    float pos4[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                    float* dst = g_api.resolve_world_pos(head_order + ORDER_OFF_MOVE_POS_REC, pos4);
+                    float dx = dst[0] - cx;
+                    float dy = std::fabs(dst[1] - cy);
+                    float dz = dst[2] - cz;
+                    float dist_xz = std::sqrt(dx * dx + dz * dz);
+                    uint32_t m_serial = *reinterpret_cast<const uint32_t*>(head_order + ORDER_OFF_SERIAL);
+                    float init_dist = move_handoff_get_or_init_dist(root, m_serial, dist_xz);
+
+                    if (active_ticks >= 3u && dy < 5.0f) {
+                        float spd = g_api.get_group_speed ? g_api.get_group_speed(grp, 1u, 0u) : 6.0f;
+                        if (!(spd >= 1.0f && spd <= 25.0f)) spd = 6.0f;
+                        float commit_r = spd * 1.35f;
+                        if (commit_r < 7.0f)  commit_r = 7.0f;
+                        if (commit_r > 13.0f) commit_r = 13.0f;
+                        float prop_cap = init_dist * 0.40f;
+                        if (prop_cap < 3.0f) prop_cap = 3.0f;
+                        if (commit_r > prop_cap) commit_r = prop_cap;
+
+                        if (dist_xz <= commit_r) {
+                            // Clear MoveShortTask and mark MoveOrder complete WITHOUT stopping members,
+                            // so soldiers keep full stride directly into AttackOrder on the next tick!
+                            g_api.arena_clear(arena, 0u);
+                            *(head_slot + SLOT_OFF_IS_COMPLETE) = 1;
+                            g_stats.l6_move_to_attack_handoffs.fetch_add(1, std::memory_order_relaxed);
+                        }
                     }
                 }
             }
@@ -1613,6 +1746,17 @@ static void __fastcall hooked_order_queue_ticker(void* queue_ctx) {
     }
 
     g_orig_order_queue_ticker(queue_ctx);
+
+    // Critical native handoff (proven on 1cc5f0d2):
+    //   g_orig_order_queue_ticker clears *(uint16_t*)(qb + 0x2D1C) = 0 on exit.
+    //   Setting it to 0x0101 AFTER AttackOrder pops to the queued MoveOrder causes
+    //   UnitRoot::update -> FUN_143021c9c (next tick) to fire CA's exact NewPlayerOrder
+    //   event (0x1F58), cleanly transitioning UnitRoot+0x3C78 FSM out of AUTO_MELEE_COMBAT
+    //   so FUN_143002628 / FUN_143026b90 does NOT wipe the queued MoveOrder at ticks=2!
+    if (triggered_attack_exit) {
+        *reinterpret_cast<uint16_t*>(qb + QUEUE_OFF_NEW_ORDER_FLG) = 0x0101u;
+    }
+
     tl_in_queue_ticker = false;
 }
 
@@ -1744,6 +1888,7 @@ static int install_hooks_custom(
     g_orig_order_queue_ticker   = reinterpret_cast<OrderQueueTickerFn>(g_hooks[5].trampoline);
     task_cache_clear();
     attack_cache_clear();
+    move_handoff_cache_clear();
 
     std::vector<HANDLE> suspended;
     bool safe_to_patch = false;
@@ -1830,6 +1975,7 @@ static int uninstall_all_hooks() {
     g_installed.store(false, std::memory_order_release);
     task_cache_clear();
     attack_cache_clear();
+    move_handoff_cache_clear();
     resume_other_threads(suspended);
     return 0;
 }
@@ -1868,14 +2014,32 @@ struct BscV4StatsSnapshot {
     uint64_t l6_attack_tracked;
     uint64_t l6_attack_engaged_ticks;
     uint64_t l6_attack_exits_triggered;
+    uint64_t l6_move_to_attack_handoffs;
 };
 
 __declspec(dllexport) int __stdcall bsc_v4_install_default() {
+    if (bsc_v4::g_installed.load(std::memory_order_acquire)) {
+        // Safe re-entry on subsequent battles in the same Warhammer3.exe process:
+        // flush stale per-unit pointer caches from prior battle without re-patching.
+        bsc_v4::task_cache_clear();
+        bsc_v4::attack_cache_clear();
+        bsc_v4::move_handoff_cache_clear();
+        bsc_v4::g_enabled.store(true, std::memory_order_release);
+        return 0;
+    }
     HMODULE exe = GetModuleHandleW(nullptr);
     if (!bsc_v4::verify_pe_fingerprint(exe)) {
         bsc_v4::g_last_error.store(-1);
         return -1;
     }
+    // Pin this DLL in Warhammer3.exe before installing detours so Lua closing its
+    // battle lua_State between battles can never FreeLibrary active trampolines!
+    HMODULE self_mod = nullptr;
+    GetModuleHandleExW(
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+        reinterpret_cast<LPCWSTR>(&bsc_v4_install_default),
+        &self_mod
+    );
     uintptr_t base = reinterpret_cast<uintptr_t>(exe);
     bsc_v4::NativeApis apis;
     apis.resolve_world_pos      = reinterpret_cast<bsc_v4::ResolveWorldPosFn>(base + bsc_v4::RVA_RESOLVE_WORLD_POS);
@@ -1919,13 +2083,15 @@ __declspec(dllexport) int __stdcall bsc_v4_disable() {
 }
 
 __declspec(dllexport) int __stdcall bsc_v4_set_flags(uint32_t mask) {
-    // bit 0 = L3, bit 1 = L2 reassign, bit 2 = L2 cursor, bit 3 = L4, bit 4 = L1 wedge skip, bit 5 = L6 attack->exit 7s
+    // bit 0 = L3, bit 1 = L2 reassign, bit 2 = L2 cursor, bit 3 = L4, bit 4 = L1 wedge skip,
+    // bit 5 = L6 attack->exit 7s, bit 6 = L6 seamless move->attack handoff
     bsc_v4::g_en_l3.store((mask & 1u) != 0, std::memory_order_release);
     bsc_v4::g_en_l2_reassign.store((mask & 2u) != 0, std::memory_order_release);
     bsc_v4::g_en_l2_cursor.store((mask & 4u) != 0, std::memory_order_release);
     bsc_v4::g_en_l4.store((mask & 8u) != 0, std::memory_order_release);
     bsc_v4::g_en_l1_wedge_skip.store((mask & 16u) != 0, std::memory_order_release);
     bsc_v4::g_en_l6_attack_exit.store((mask & 32u) != 0, std::memory_order_release);
+    bsc_v4::g_en_l6_move_to_attack.store((mask & 64u) != 0, std::memory_order_release);
     return 0;
 }
 
@@ -1967,13 +2133,198 @@ __declspec(dllexport) void __stdcall bsc_v4_get_stats(BscV4StatsSnapshot* out) {
     out->l4_kept_normal            = bsc_v4::g_stats.l4_kept_normal.load();
     out->l2_hairpin_jumps_blocked  = bsc_v4::g_stats.l2_hairpin_jumps_blocked.load();
     out->airborne_skips            = bsc_v4::g_stats.airborne_skips.load();
-    out->l6_queue_ticks            = bsc_v4::g_stats.l6_queue_ticks.load();
-    out->l6_attack_tracked         = bsc_v4::g_stats.l6_attack_tracked.load();
-    out->l6_attack_engaged_ticks   = bsc_v4::g_stats.l6_attack_engaged_ticks.load();
-    out->l6_attack_exits_triggered = bsc_v4::g_stats.l6_attack_exits_triggered.load();
+    out->l6_queue_ticks              = bsc_v4::g_stats.l6_queue_ticks.load();
+    out->l6_attack_tracked           = bsc_v4::g_stats.l6_attack_tracked.load();
+    out->l6_attack_engaged_ticks     = bsc_v4::g_stats.l6_attack_engaged_ticks.load();
+    out->l6_attack_exits_triggered   = bsc_v4::g_stats.l6_attack_exits_triggered.load();
+    out->l6_move_to_attack_handoffs  = bsc_v4::g_stats.l6_move_to_attack_handoffs.load();
 }
 
 } // extern "C"
+
+// ============================================================================
+// 13. Native Lua 5.1 C-Module Entry (WH3 Host float32 lua_Number ABI)
+//     Loaded directly by script/battle/mod/better_shift_command.lua via
+//     package.loadlib(".\\bsc_native_shift.dll", "luaopen_bsc_native_shift").
+//     Zero external injector, zero proxy DLL, zero bundled Lua VM!
+// ============================================================================
+struct lua_State;
+
+namespace bsc_lua51 {
+
+using Number    = float; // Verified on Warhammer3.exe 1cc5f0d2 (lua_pushnumber @ RVA 0x0183AC88: movss [rax], xmm1)
+using CFunction = int (*)(lua_State*);
+
+struct Api {
+    void        (*createtable)(lua_State*, int, int)             = nullptr;
+    void        (*pushcclosure)(lua_State*, CFunction, int)      = nullptr;
+    void        (*setfield)(lua_State*, int, const char*)        = nullptr;
+    void        (*pushnumber)(lua_State*, Number)                = nullptr;
+    void        (*pushlstring)(lua_State*, const char*, size_t)  = nullptr;
+    void        (*pushboolean)(lua_State*, int)                  = nullptr;
+    void        (*pushnil)(lua_State*)                           = nullptr;
+    Number      (*tonumber)(lua_State*, int)                     = nullptr;
+    int         (*gettop)(lua_State*)                            = nullptr;
+    int         (*type)(lua_State*, int)                         = nullptr;
+};
+
+static Api g_lua;
+static SRWLOCK g_lua_lock = SRWLOCK_INIT;
+static bool g_lua_bound = false;
+
+template <typename Fn>
+static bool bind_sym(HMODULE exe, const char* name, Fn& out) {
+    FARPROC p = GetProcAddress(exe, name);
+    if (!p) return false;
+    static_assert(sizeof(Fn) == sizeof(p), "fn ptr size");
+    std::memcpy(&out, &p, sizeof(out));
+    return true;
+}
+
+static bool bind_host_lua() {
+    AcquireSRWLockExclusive(&g_lua_lock);
+    if (g_lua_bound) {
+        ReleaseSRWLockExclusive(&g_lua_lock);
+        return true;
+    }
+    HMODULE exe = GetModuleHandleW(nullptr);
+    Api a;
+    bool ok = exe != nullptr
+        && bind_sym(exe, "lua_createtable",  a.createtable)
+        && bind_sym(exe, "lua_pushcclosure", a.pushcclosure)
+        && bind_sym(exe, "lua_setfield",     a.setfield)
+        && bind_sym(exe, "lua_pushnumber",   a.pushnumber)
+        && bind_sym(exe, "lua_pushlstring",  a.pushlstring)
+        && bind_sym(exe, "lua_pushboolean",  a.pushboolean)
+        && bind_sym(exe, "lua_pushnil",      a.pushnil)
+        && bind_sym(exe, "lua_tonumber",     a.tonumber)
+        && bind_sym(exe, "lua_gettop",       a.gettop)
+        && bind_sym(exe, "lua_type",         a.type);
+    if (ok) {
+        g_lua = a;
+        g_lua_bound = true;
+    }
+    ReleaseSRWLockExclusive(&g_lua_lock);
+    return ok;
+}
+
+static int l_version(lua_State* L) {
+    static constexpr const char kVer[] = "2.0.0-native-1cc5f0d2";
+    g_lua.pushlstring(L, kVer, sizeof(kVer) - 1);
+    return 1;
+}
+
+static int l_install(lua_State* L) {
+    g_lua.pushnumber(L, static_cast<Number>(bsc_v4_install_default()));
+    return 1;
+}
+
+static int l_enable(lua_State* L) {
+    g_lua.pushnumber(L, static_cast<Number>(bsc_v4_enable()));
+    return 1;
+}
+
+static int l_disable(lua_State* L) {
+    g_lua.pushnumber(L, static_cast<Number>(bsc_v4_disable()));
+    return 1;
+}
+
+static int l_uninstall(lua_State* L) {
+    g_lua.pushnumber(L, static_cast<Number>(bsc_v4_uninstall()));
+    return 1;
+}
+
+static int l_get_last_error(lua_State* L) {
+    g_lua.pushnumber(L, static_cast<Number>(bsc_v4_get_last_error()));
+    return 1;
+}
+
+static int l_set_flags(lua_State* L) {
+    if (g_lua.gettop(L) < 1 || g_lua.type(L, 1) != 3 /* LUA_TNUMBER */) {
+        g_lua.pushnumber(L, -2.0f);
+        return 1;
+    }
+    Number v = g_lua.tonumber(L, 1);
+    if (!std::isfinite(v) || v < 0.0f || v > 16777215.0f) {
+        g_lua.pushnumber(L, -2.0f);
+        return 1;
+    }
+    g_lua.pushnumber(L, static_cast<Number>(bsc_v4_set_flags(static_cast<uint32_t>(v))));
+    return 1;
+}
+
+static int l_set_attack_exit_ms(lua_State* L) {
+    if (g_lua.gettop(L) < 1 || g_lua.type(L, 1) != 3 /* LUA_TNUMBER */) {
+        g_lua.pushnumber(L, -2.0f);
+        return 1;
+    }
+    Number v = g_lua.tonumber(L, 1);
+    if (!std::isfinite(v) || v < 0.0f || v > 100000.0f) {
+        g_lua.pushnumber(L, -1.0f);
+        return 1;
+    }
+    g_lua.pushnumber(L, static_cast<Number>(bsc_v4_set_attack_exit_ms(static_cast<uint32_t>(v))));
+    return 1;
+}
+
+static int l_get_stats(lua_State* L) {
+    BscV4StatsSnapshot st = {};
+    bsc_v4_get_stats(&st);
+    g_lua.createtable(L, 0, 27);
+    auto set_u64 = [&](const char* key, uint64_t val) {
+        g_lua.pushnumber(L, static_cast<Number>(val));
+        g_lua.setfield(L, -2, key);
+    };
+    set_u64("l1_route_eval_calls",       st.l1_route_eval_calls);
+    set_u64("l1_wedge_skips",            st.l1_wedge_skips);
+    set_u64("l1_wedge_kept_gentle",      st.l1_wedge_kept_gentle);
+    set_u64("l1_wedge_kept_special",     st.l1_wedge_kept_special);
+    set_u64("l3_calls",                  st.l3_calls);
+    set_u64("l3_fold_cuts",              st.l3_fold_cuts);
+    set_u64("l3_extrap_ranks",           st.l3_extrap_ranks);
+    set_u64("l3_wall_rollbacks",         st.l3_wall_rollbacks);
+    set_u64("l3_fallback_legacy",        st.l3_fallback_legacy);
+    set_u64("l2_dispatch_calls",         st.l2_dispatch_calls);
+    set_u64("l2_reassign_triggers",      st.l2_reassign_triggers);
+    set_u64("l2_reassign_skip_special",  st.l2_reassign_skip_special);
+    set_u64("l2_pre2_calls",             st.l2_pre2_calls);
+    set_u64("l2_cursor_advances",        st.l2_cursor_advances);
+    set_u64("l4_calls_total",            st.l4_calls_total);
+    set_u64("l4_diff_seg_pairs",         st.l4_diff_seg_pairs);
+    set_u64("l4_skipped_sharp",          st.l4_skipped_sharp);
+    set_u64("l4_skipped_backward",       st.l4_skipped_backward);
+    set_u64("l4_kept_special",           st.l4_kept_special);
+    set_u64("l4_kept_normal",            st.l4_kept_normal);
+    set_u64("l2_hairpin_jumps_blocked",  st.l2_hairpin_jumps_blocked);
+    set_u64("airborne_skips",            st.airborne_skips);
+    set_u64("l6_queue_ticks",            st.l6_queue_ticks);
+    set_u64("l6_attack_tracked",         st.l6_attack_tracked);
+    set_u64("l6_attack_engaged_ticks",   st.l6_attack_engaged_ticks);
+    set_u64("l6_attack_exits_triggered", st.l6_attack_exits_triggered);
+    set_u64("l6_move_to_attack_handoffs",st.l6_move_to_attack_handoffs);
+    return 1;
+}
+
+} // namespace bsc_lua51
+
+extern "C" __declspec(dllexport) int luaopen_bsc_native_shift(lua_State* L) {
+    if (!L || !bsc_lua51::bind_host_lua()) return 0;
+    bsc_lua51::g_lua.createtable(L, 0, 9);
+    auto reg = [&](const char* name, bsc_lua51::CFunction fn) {
+        bsc_lua51::g_lua.pushcclosure(L, fn, 0);
+        bsc_lua51::g_lua.setfield(L, -2, name);
+    };
+    reg("version",            &bsc_lua51::l_version);
+    reg("install",            &bsc_lua51::l_install);
+    reg("enable",             &bsc_lua51::l_enable);
+    reg("disable",            &bsc_lua51::l_disable);
+    reg("uninstall",          &bsc_lua51::l_uninstall);
+    reg("get_last_error",     &bsc_lua51::l_get_last_error);
+    reg("set_flags",          &bsc_lua51::l_set_flags);
+    reg("set_attack_exit_ms", &bsc_lua51::l_set_attack_exit_ms);
+    reg("get_stats",          &bsc_lua51::l_get_stats);
+    return 1;
+}
 
 #ifndef BSC_V4_UNIT_TEST
 BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID) {

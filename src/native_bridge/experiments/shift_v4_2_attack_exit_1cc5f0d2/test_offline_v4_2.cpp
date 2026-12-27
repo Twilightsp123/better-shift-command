@@ -253,15 +253,19 @@ struct MockOrderSlot {
 };
 
 struct MockQueueCtx {
-    void*         unit_root; // +0x00
-    void*         arena;     // +0x08
+    void*         unit_root;       // +0x00
+    void*         arena;           // +0x08
     MockOrderSlot slots[bsc_v4::QUEUE_CAPACITY]; // +0x10..0x2D0F
-    uint32_t      q_count;   // +0x2D10
-    uint32_t      q_head;    // +0x2D14
+    uint32_t      q_count;         // +0x2D10
+    uint32_t      q_head;          // +0x2D14
+    uint32_t      q_tail;          // +0x2D18
+    uint16_t      new_order_flags; // +0x2D1C
+    uint16_t      pad_end;         // +0x2D1E
 };
-static_assert(offsetof(MockQueueCtx, slots)   == bsc_v4::QUEUE_OFF_SLOTS, "MockQueueCtx slots");
-static_assert(offsetof(MockQueueCtx, q_count) == bsc_v4::QUEUE_OFF_COUNT, "MockQueueCtx count");
-static_assert(offsetof(MockQueueCtx, q_head)  == bsc_v4::QUEUE_OFF_HEAD,  "MockQueueCtx head");
+static_assert(offsetof(MockQueueCtx, slots)           == bsc_v4::QUEUE_OFF_SLOTS,         "MockQueueCtx slots");
+static_assert(offsetof(MockQueueCtx, q_count)         == bsc_v4::QUEUE_OFF_COUNT,         "MockQueueCtx count");
+static_assert(offsetof(MockQueueCtx, q_head)          == bsc_v4::QUEUE_OFF_HEAD,          "MockQueueCtx head");
+static_assert(offsetof(MockQueueCtx, new_order_flags) == bsc_v4::QUEUE_OFF_NEW_ORDER_FLG, "MockQueueCtx flags");
 
 struct MockTask {
     uint8_t             pad0[0x08];
@@ -431,6 +435,7 @@ __attribute__((noinline)) static void __fastcall dummy_l6_queue_ticker_target(vo
             ++g_mock_l6_pops;
         }
     }
+    q->new_order_flags = 0u; // faithful mirror of real 0x143022EA8 line 41
 }
 
 static void setup_slot_attack(MockQueueCtx& q, uint32_t idx, uint32_t serial, void* target_root, void* bldg_target, bool started) {
@@ -446,12 +451,17 @@ static void setup_slot_attack(MockQueueCtx& q, uint32_t idx, uint32_t serial, vo
     s[bsc_v4::SLOT_OFF_STARTED]     = started ? 1 : 0;
 }
 
-static void setup_slot_move(MockQueueCtx& q, uint32_t idx, uint32_t serial, bool started) {
+static void setup_slot_move(MockQueueCtx& q, uint32_t idx, uint32_t serial, bool started,
+                            float dest_x = 0.0f, float dest_y = 0.0f, float dest_z = 0.0f, uint32_t active_ticks = 0u) {
     uint8_t* s = q.slots[idx].raw;
     std::memset(s, 0, bsc_v4::QUEUE_SLOT_STRIDE);
     uint8_t* ord = s + bsc_v4::SLOT_OFF_ORDER;
-    *reinterpret_cast<uintptr_t*>(ord)                           = MOCK_VT_MOVE_ORDER;
-    *reinterpret_cast<uint32_t*>(ord + bsc_v4::ORDER_OFF_SERIAL) = serial;
+    *reinterpret_cast<uintptr_t*>(ord)                              = MOCK_VT_MOVE_ORDER;
+    *reinterpret_cast<uint32_t*>(ord + bsc_v4::ORDER_OFF_SERIAL)    = serial;
+    *reinterpret_cast<float*>(ord + bsc_v4::ORDER_OFF_MOVE_POS_REC + 0) = dest_x;
+    *reinterpret_cast<float*>(ord + bsc_v4::ORDER_OFF_MOVE_POS_REC + 4) = dest_y;
+    *reinterpret_cast<float*>(ord + bsc_v4::ORDER_OFF_MOVE_POS_REC + 8) = dest_z;
+    *reinterpret_cast<uint32_t*>(s + bsc_v4::SLOT_OFF_ACTIVE_TICKS) = active_ticks;
     s[bsc_v4::SLOT_OFF_IS_COMPLETE] = 0;
     s[bsc_v4::SLOT_OFF_VALID]       = 1;
     s[bsc_v4::SLOT_OFF_STARTED]     = started ? 1 : 0;
@@ -632,12 +642,12 @@ static void test_all_hooks() {
         CHECK(c.seg == &w180a, "Hook 5: special navmesh on next_q preserved");
         q180.sp_inline = 0;
 
-        // (g) Flag bit 4 toggle disables wedge-skip cleanly (keep bit 5 set!)
-        bsc_v4_set_flags(0x2Fu);
+        // (g) Flag bit 4 toggle disables wedge-skip cleanly (keep bits 5 & 6 set!)
+        bsc_v4_set_flags(0x6Fu);
         c = { &rt, &w180a, 0.2f, 0 };
         call_l1(&rt, &c);
         CHECK(c.seg == &w180a, "Hook 5: bit-4 flag disables wedge-skip");
-        bsc_v4_set_flags(0x3Fu);
+        bsc_v4_set_flags(0x7Fu);
 
         std::printf("[PASS] Test 2: Hook 5 (Method 1 >70-deg Wedge-Skip + 0.35x Carry-Forward) verified!\n");
     }
@@ -1069,6 +1079,8 @@ static void test_all_hooks() {
         CHECK(arena.task_count == 0u, "Hook 6 (4c): arena cleared before AttackOrder pop");
         CHECK(q.q_count == 1u && q.q_head == 1u && g_mock_l6_pops == 1,
               "Hook 6 (4d): AttackOrder popped cleanly to queued MoveOrder at slot 1");
+        CHECK(q.new_order_flags == 0x0101u,
+              "Hook 6 (4e): sets queue_ctx+0x2D1C = 0x0101 AFTER pop so FUN_143021c9c exits 0x3C78 melee FSM!");
 
         // (3b) Single-entity monster/lord (grp.count = 1 -> min_eng = 1): engaged_members = 1 triggers at 7000ms!
         MockUnitRoot lord_root = {};
@@ -1109,14 +1121,22 @@ static void test_all_hooks() {
         for (int t = 0; t < 100; ++t) call_l6(&q);
         CHECK(q.q_count == 2u && q.q_head == 0u, "Hook 6 (7a): RangedAttackShortTask excluded");
 
-        // (7b) Siege Building/Gate Attack (order+0x48 != nullptr): MUST NOT pop!
-        int fake_gate = 1;
+        // (7b) Field Attack with non-null order+0x48 targeting descriptor (live WH3 VT 0x03917108) MUST WORK,
+        //      while Siege Building/Gate Attack (target_root == nullptr) MUST BE EXCLUDED!
+        int fake_target_desc = 1;
         arena.task_count = 1u; arena.recs[0] = { &melee_task_obj, 0x60 };
         q.q_head = 0; q.q_count = 2;
-        setup_slot_attack(q, 0, 306u, &target_a, &fake_gate, true);
+        setup_slot_attack(q, 0, 306u, nullptr, &fake_target_desc, true);
         setup_slot_move(q, 1, 307u, false);
         for (int t = 0; t < 100; ++t) call_l6(&q);
-        CHECK(q.q_count == 2u && q.q_head == 0u, "Hook 6 (7b): Siege building/gate attack excluded");
+        CHECK(q.q_count == 2u && q.q_head == 0u, "Hook 6 (7b-1): Siege gate/wall attack (target_root==null) excluded");
+
+        q.q_head = 0; q.q_count = 2;
+        setup_slot_attack(q, 0, 308u, &target_a, &fake_target_desc, true); // non-null +0x48 like real WH3 field attack!
+        setup_slot_move(q, 1, 309u, false);
+        for (int t = 0; t < 70; ++t) call_l6(&q);
+        CHECK(q.q_count == 1u && q.q_head == 1u, "Hook 6 (7b-2): Field attack with non-null +0x48 descriptor triggers at 7000ms!");
+        arena.task_count = 1u; arena.recs[0] = { &melee_task_obj, 0x60 };
 
         // (8) Manual RMB Cancel mid-fight (at 4000ms player issues MoveOrder -> tracker cleared;
         //     later re-queuing Attack -> Move starts fresh at 0ms, NOT 4000ms!)
@@ -1166,25 +1186,95 @@ static void test_all_hooks() {
         setup_slot_attack(q, 0, 601u, &target_a, nullptr, true);
         setup_slot_move(q, 1, 602u, false);
         // Bit 5 OFF -> disabled even past 3000ms
-        bsc_v4_set_flags(0x1Fu);
+        bsc_v4_set_flags(0x5Fu);
         for (int t = 0; t < 40; ++t) call_l6(&q);
         CHECK(q.q_count == 2u && q.q_head == 0u, "Hook 6 (10d): bit-5 flag disables Hook 6 cleanly");
         // Bit 5 ON -> triggers at 30 ticks (3000ms)
-        bsc_v4_set_flags(0x3Fu);
+        bsc_v4_set_flags(0x7Fu);
         for (int t = 0; t < 29; ++t) call_l6(&q);
         CHECK(q.q_count == 2u, "Hook 6 (10e): 2900ms < 3000ms custom hold");
         call_l6(&q);
         CHECK(q.q_count == 1u && q.q_head == 1u, "Hook 6 (10f): 3000ms custom hold triggered cleanly");
         CHECK(bsc_v4_set_attack_exit_ms(7000u) == 0, "Hook 6 (10g): restored 7000ms default");
 
-        std::printf("[PASS] Test 7: Hook 6 (Shift ATTACK -> EXIT MOVE 7.0s — all 10 anti-pitfall scenarios) verified!\n");
+        // (11) Seamless Shift MOVE -> ATTACK handoff (eliminates 2-4s stop-and-reform stall before AttackOrder!)
+        {
+            MockMember mv_mems[4] = {};
+            void* mv_ptrs[4];
+            for (int i = 0; i < 4; ++i) {
+                mv_mems[i].pos_x = 0.0f; mv_mems[i].pos_y = 0.0f; mv_mems[i].pos_z = 0.0f;
+                mv_ptrs[i] = &mv_mems[i];
+            }
+            cav_grp.count = 4u;
+            cav_grp.members = mv_ptrs;
+
+            // (11a) 40m flanking move -> AttackOrder: mock_get_speed=7.0 -> commit_r=9.45m (<= 0.4*40=16m)
+            //       At z=0 (40m left) & z=28 (12m left) -> stays on MoveOrder; at z=32 (8m left <= 9.45m) -> hands off!
+            arena.task_count = 1u; arena.recs[0] = { &melee_task_obj, 0x60 };
+            q.q_head = 0; q.q_count = 2;
+            setup_slot_move(q, 0, 701u, true, 0.0f, 0.0f, 40.0f, 1u); // ticks=1
+            setup_slot_attack(q, 1, 702u, &target_a, nullptr, false);
+            call_l6(&q); // init_dist = 40.0m, ticks=1 < 3
+            CHECK(q.q_head == 0u && q.q_count == 2u, "Hook 6 (11a-1): 40m out stays on MoveOrder");
+
+            for (int i = 0; i < 4; ++i) mv_mems[i].pos_z = 28.0f; // 12m remaining > 9.45m
+            *reinterpret_cast<uint32_t*>(q.slots[0].raw + bsc_v4::SLOT_OFF_ACTIVE_TICKS) = 15u;
+            call_l6(&q);
+            CHECK(q.q_head == 0u && q.q_count == 2u, "Hook 6 (11a-2): 12m > 9.45m commit_r still moving to flank");
+
+            // Vertical height guard (siege wall: dest_y=10m vs unit y=0m -> dy=10m >= 5m -> MUST NOT hand off!)
+            for (int i = 0; i < 4; ++i) mv_mems[i].pos_z = 35.0f; // 5m XZ, but on different elevation!
+            *reinterpret_cast<float*>(q.slots[0].raw + bsc_v4::SLOT_OFF_ORDER + bsc_v4::ORDER_OFF_MOVE_POS_REC + 4) = 10.0f;
+            call_l6(&q);
+            CHECK(q.q_head == 0u && q.q_count == 2u, "Hook 6 (11a-3): vertical elevation guard (dy>=5m) blocks premature handoff");
+
+            // Same elevation (y=0) at 8m remaining <= 9.45m -> seamless handoff to AttackOrder!
+            *reinterpret_cast<float*>(q.slots[0].raw + bsc_v4::SLOT_OFF_ORDER + bsc_v4::ORDER_OFF_MOVE_POS_REC + 4) = 0.0f;
+            for (int i = 0; i < 4; ++i) mv_mems[i].pos_z = 32.0f;
+            call_l6(&q);
+            CHECK(q.q_head == 1u && q.q_count == 1u && arena.task_count == 0u,
+                  "Hook 6 (11a-4): <=9.45m seamlessly hands off MoveOrder -> AttackOrder without stopping!");
+
+            // (11b) Short 12m move -> proportional cap (0.40 * 12 = 4.8m): at 8m left MUST NOT skip; at 4m left hands off!
+            for (int i = 0; i < 4; ++i) mv_mems[i].pos_z = 0.0f;
+            arena.task_count = 1u; arena.recs[0] = { &melee_task_obj, 0x60 };
+            q.q_head = 0; q.q_count = 2;
+            setup_slot_move(q, 0, 703u, true, 0.0f, 0.0f, 12.0f, 5u);
+            setup_slot_attack(q, 1, 704u, &target_a, nullptr, false);
+            call_l6(&q); // init_dist = 12m
+            for (int i = 0; i < 4; ++i) mv_mems[i].pos_z = 4.0f; // 8m left (> 4.8m cap)
+            call_l6(&q);
+            CHECK(q.q_head == 0u && q.q_count == 2u, "Hook 6 (11b-1): short 12m move respects 40% proportional cap (8m > 4.8m)");
+            for (int i = 0; i < 4; ++i) mv_mems[i].pos_z = 8.0f; // 4m left (<= 4.8m cap)
+            call_l6(&q);
+            CHECK(q.q_head == 1u && q.q_count == 1u, "Hook 6 (11b-2): short 12m move hands off cleanly at 4m remaining");
+
+            // (11c) Move -> Move and single MoveOrder MUST NEVER be touched by Move->Attack handoff!
+            for (int i = 0; i < 4; ++i) mv_mems[i].pos_z = 35.0f;
+            q.q_head = 0; q.q_count = 2;
+            setup_slot_move(q, 0, 705u, true, 0.0f, 0.0f, 40.0f, 20u);
+            setup_slot_move(q, 1, 706u, false, 0.0f, 0.0f, 80.0f, 0u);
+            call_l6(&q);
+            CHECK(q.q_head == 0u && q.q_count == 2u, "Hook 6 (11c): Move -> Move untouched");
+
+            // (11d) Bit 6 flag toggle disables Move -> Attack handoff cleanly
+            bsc_v4_set_flags(0x3Fu);
+            q.q_head = 0; q.q_count = 2;
+            setup_slot_move(q, 0, 707u, true, 0.0f, 0.0f, 40.0f, 20u);
+            setup_slot_attack(q, 1, 708u, &target_a, nullptr, false);
+            call_l6(&q);
+            CHECK(q.q_head == 0u && q.q_count == 2u, "Hook 6 (11d): bit-6 flag disables Move->Attack handoff");
+            bsc_v4_set_flags(0x7Fu);
+        }
+
+        std::printf("[PASS] Test 7: Hook 6 (Shift ATTACK -> EXIT MOVE 7.0s + Seamless MOVE -> ATTACK — all 11 scenarios) verified!\n");
     }
 
     // ---- TEST 8: Hot Disable/Enable, Telemetry Snapshot & Byte-Exact Uninstall ----
     {
         CHECK(bsc_v4_disable() == 0, "hot disable");
         CHECK(bsc_v4_enable()  == 0, "hot enable");
-        CHECK(bsc_v4_set_flags(0x3Fu) == 0, "set all 6 flags");
+        CHECK(bsc_v4_set_flags(0x7Fu) == 0, "set all 7 flags");
 
         BscV4StatsSnapshot st = {};
         bsc_v4_get_stats(&st);
@@ -1195,9 +1285,10 @@ static void test_all_hooks() {
         CHECK(st.l2_cursor_advances == 6, "stats Hook 3 (L2 cursor) exact");
         CHECK(st.l2_hairpin_jumps_blocked >= 25, "stats Hook 3 hairpin jumps blocked");
         CHECK(st.airborne_skips == 3, "stats airborne skips exact (Hooks 5, 2, 3)");
-        CHECK(st.l6_queue_ticks >= 900 && st.l6_attack_tracked >= 8 &&
-              st.l6_attack_engaged_ticks >= 600 && st.l6_attack_exits_triggered == 6,
-              "stats Hook 6 (L6 attack->exit telemetry) exact");
+        CHECK(st.l6_queue_ticks >= 900 && st.l6_attack_tracked >= 9 &&
+              st.l6_attack_engaged_ticks >= 670 && st.l6_attack_exits_triggered == 7 &&
+              st.l6_move_to_attack_handoffs == 2,
+              "stats Hook 6 (L6 attack->exit + move->attack telemetry) exact");
 
         CHECK(bsc_v4_uninstall() == 0, "uninstall rc == 0");
         CHECK(std::memcmp(s_l3,  snap_l3,  15) == 0, "Hook 1 bytes restored byte-for-byte");
