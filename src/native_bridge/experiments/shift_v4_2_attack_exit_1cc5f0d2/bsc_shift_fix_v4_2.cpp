@@ -41,43 +41,103 @@
 namespace bsc_v4 {
 
 // ============================================================================
-// 1. PE Fingerprint & Verified RVAs (Warhammer3.exe 1cc5f0d2...)
+// 1. Multi-Build Address Profile Table (BuildProfile[])
+//    To support a new Warhammer3.exe patch:
+//      1) Run `python tools/port_new_wh3_build.py <path/to/new/Warhammer3.exe>`
+//      2) Append the generated BuildProfile entry to kBuildProfiles[] below
+//      3) Run test_offline_v4_2.exe + verify_dll_exports_v4_2.py + build_native_pack.py
 // ============================================================================
-static constexpr uint32_t  EXPECTED_TIMESTAMP          = 0x6B12164Du;
-static constexpr uint32_t  EXPECTED_SIZE_OF_IMAGE      = 0x0FCEF000u;
+struct BuildProfile {
+    const char* id;
+    uint32_t    timestamp;
+    uint32_t    size_of_image;
+    // 6 Hooked target RVAs
+    uintptr_t   rva_corridor_slot_engine;
+    uintptr_t   rva_group_dispatch;
+    uintptr_t   rva_task_pre2;
+    uintptr_t   rva_seg_lookup;
+    uintptr_t   rva_route_eval;
+    uintptr_t   rva_order_queue_ticker;
+    // 4 Return RVAs inside group_dispatch for seg_lookup call-site identification
+    uintptr_t   rva_ret_leader_1;
+    uintptr_t   rva_ret_leader_2;
+    uintptr_t   rva_ret_nonleader_1;
+    uintptr_t   rva_ret_nonleader_2;
+    // Native CA helper / VTable / clock RVAs
+    uintptr_t   rva_resolve_world_pos;
+    uintptr_t   rva_get_group_speed;
+    uintptr_t   rva_lookahead_radius;
+    uintptr_t   rva_route_is_complete;
+    uintptr_t   rva_slice_free;
+    uintptr_t   rva_slot_reassign;
+    uintptr_t   rva_route_project_member;
+    uintptr_t   rva_cursor_cmp;
+    uintptr_t   rva_heading_table;
+    uintptr_t   rva_arena_clear;
+    uintptr_t   rva_group_stop_reset;
+    uintptr_t   rva_group_member_stop;
+    uintptr_t   rva_global_tick_ms;
+    uintptr_t   rva_vtable_attack_order;
+    uintptr_t   rva_vtable_move_order;
+    uintptr_t   rva_vtable_melee_shorttask;
+};
 
-// 6 Hooked target RVAs
-static constexpr uintptr_t RVA_CORRIDOR_SLOT_ENGINE    = 0x030BCB18u; // 15B
-static constexpr uintptr_t RVA_GROUP_DISPATCH          = 0x0328F664u; // 18B
-static constexpr uintptr_t RVA_TASK_PRE2               = 0x032745F4u; // 17B
-static constexpr uintptr_t RVA_SEG_LOOKUP              = 0x03272988u; // 16B
-static constexpr uintptr_t RVA_ROUTE_EVAL              = 0x02F4B56Cu; // 16B
-static constexpr uintptr_t RVA_ORDER_QUEUE_TICKER      = 0x03022EA8u; // 15B (Hook 6: Shift ATTACK -> EXIT MOVE 7s)
+static constexpr BuildProfile kBuildProfiles[] = {
+    {
+        /* id */                       "wh3-1cc5f0d2-ts6B12164D",
+        /* timestamp */                0x6B12164Du,
+        /* size_of_image */            0x0FCEF000u,
+        /* rva_corridor_slot_engine */ 0x030BCB18u,
+        /* rva_group_dispatch */       0x0328F664u,
+        /* rva_task_pre2 */            0x032745F4u,
+        /* rva_seg_lookup */           0x03272988u,
+        /* rva_route_eval */           0x02F4B56Cu,
+        /* rva_order_queue_ticker */   0x03022EA8u,
+        /* rva_ret_leader_1 */         0x0328FC9Du,
+        /* rva_ret_leader_2 */         0x0328FCDBu,
+        /* rva_ret_nonleader_1 */      0x03290002u,
+        /* rva_ret_nonleader_2 */      0x0329003Du,
+        /* rva_resolve_world_pos */    0x02F6AE44u,
+        /* rva_get_group_speed */      0x030BB2BCu,
+        /* rva_lookahead_radius */     0x032792CCu,
+        /* rva_route_is_complete */    0x0327D974u,
+        /* rva_slice_free */           0x02E25AACu,
+        /* rva_slot_reassign */        0x030B556Cu,
+        /* rva_route_project_member */ 0x02F48B28u,
+        /* rva_cursor_cmp */           0x02F64804u,
+        /* rva_heading_table */        0x03E903E0u,
+        /* rva_arena_clear */          0x02FA718Cu,
+        /* rva_group_stop_reset */     0x030B004Cu,
+        /* rva_group_member_stop */    0x030B5DF4u,
+        /* rva_global_tick_ms */       0x03D0F288u,
+        /* rva_vtable_attack_order */  0x03910E18u,
+        /* rva_vtable_move_order */    0x03912238u,
+        /* rva_vtable_melee_shorttask*/0x03AC6000u,
+    },
+};
 
-// Return addresses inside group_dispatch for seg_lookup call-site identification
-static constexpr uintptr_t RVA_RET_LEADER_1            = 0x0328FC9Du;
-static constexpr uintptr_t RVA_RET_LEADER_2            = 0x0328FCDBu;
-static constexpr uintptr_t RVA_RET_NONLEADER_1         = 0x03290002u;
-static constexpr uintptr_t RVA_RET_NONLEADER_2         = 0x0329003Du;
+static inline const BuildProfile* find_build_profile(uint32_t timestamp, uint32_t size_of_image) {
+    for (const auto& p : kBuildProfiles) {
+        if (p.timestamp == timestamp && p.size_of_image == size_of_image) {
+            return &p;
+        }
+    }
+    return nullptr;
+}
 
-// Native CA helper RVAs called directly by our hooks
-static constexpr uintptr_t RVA_RESOLVE_WORLD_POS       = 0x02F6AE44u;
-static constexpr uintptr_t RVA_GET_GROUP_SPEED         = 0x030BB2BCu;
-static constexpr uintptr_t RVA_LOOKAHEAD_RADIUS        = 0x032792CCu;
-static constexpr uintptr_t RVA_ROUTE_IS_COMPLETE       = 0x0327D974u;
-static constexpr uintptr_t RVA_SLICE_FREE              = 0x02E25AACu;
-static constexpr uintptr_t RVA_SLOT_REASSIGN           = 0x030B556Cu;
-static constexpr uintptr_t RVA_ROUTE_PROJECT_MEMBER    = 0x02F48B28u;
-static constexpr uintptr_t RVA_CURSOR_CMP              = 0x02F64804u;
-static constexpr uintptr_t RVA_HEADING_TABLE           = 0x03E903E0u;
-// Hook 6 native helpers, VTables & battle tick clock (verified on 1cc5f0d2)
-static constexpr uintptr_t RVA_ARENA_CLEAR             = 0x02FA718Cu;
-static constexpr uintptr_t RVA_GROUP_STOP_RESET        = 0x030B004Cu;
-static constexpr uintptr_t RVA_GROUP_MEMBER_STOP       = 0x030B5DF4u;
-static constexpr uintptr_t RVA_GLOBAL_TICK_MS          = 0x03D0F288u; // uint32_t = 100 ms/tick
-static constexpr uintptr_t RVA_VTABLE_ATTACK_ORDER     = 0x03910E18u;
-static constexpr uintptr_t RVA_VTABLE_MOVE_ORDER       = 0x03912238u;
-static constexpr uintptr_t RVA_VTABLE_MELEE_SHORTTASK  = 0x03AC6000u;
+// Default (primary) build aliases for offline test compatibility
+static constexpr uint32_t  EXPECTED_TIMESTAMP          = kBuildProfiles[0].timestamp;
+static constexpr uint32_t  EXPECTED_SIZE_OF_IMAGE      = kBuildProfiles[0].size_of_image;
+static constexpr uintptr_t RVA_CORRIDOR_SLOT_ENGINE    = kBuildProfiles[0].rva_corridor_slot_engine;
+static constexpr uintptr_t RVA_GROUP_DISPATCH          = kBuildProfiles[0].rva_group_dispatch;
+static constexpr uintptr_t RVA_TASK_PRE2               = kBuildProfiles[0].rva_task_pre2;
+static constexpr uintptr_t RVA_SEG_LOOKUP              = kBuildProfiles[0].rva_seg_lookup;
+static constexpr uintptr_t RVA_ROUTE_EVAL              = kBuildProfiles[0].rva_route_eval;
+static constexpr uintptr_t RVA_ORDER_QUEUE_TICKER      = kBuildProfiles[0].rva_order_queue_ticker;
+static constexpr uintptr_t RVA_RET_LEADER_1            = kBuildProfiles[0].rva_ret_leader_1;
+static constexpr uintptr_t RVA_RET_LEADER_2            = kBuildProfiles[0].rva_ret_leader_2;
+static constexpr uintptr_t RVA_RET_NONLEADER_1         = kBuildProfiles[0].rva_ret_nonleader_1;
+static constexpr uintptr_t RVA_RET_NONLEADER_2         = kBuildProfiles[0].rva_ret_nonleader_2;
 
 // Exact verified RIP-free prologues from Ghidra 12.2
 static constexpr uint8_t PROLOGUE_CORRIDOR_SLOT_ENGINE[15] = {
@@ -299,6 +359,11 @@ static std::atomic<uint32_t> g_attack_exit_hold_ms{7000u}; // 7.0 seconds verifi
 static std::atomic<int>  g_last_error{0};
 
 static uintptr_t g_module_base = 0;
+static const BuildProfile* g_active_profile = nullptr;
+static uintptr_t g_ret_leader_1    = RVA_RET_LEADER_1;
+static uintptr_t g_ret_leader_2    = RVA_RET_LEADER_2;
+static uintptr_t g_ret_nonleader_1 = RVA_RET_NONLEADER_1;
+static uintptr_t g_ret_nonleader_2 = RVA_RET_NONLEADER_2;
 
 using CorridorSlotEngineFn  = void     (__fastcall*)(void* slice, int rem, void** builder);
 using GroupDispatchFn       = void     (__fastcall*)(void* task, uint8_t force_flag);
@@ -1337,12 +1402,12 @@ static void* __fastcall hooked_seg_lookup(uint64_t rcx_unused, const float* pt_x
     }
 
     uintptr_t ret_rva = reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - g_module_base;
-    if (ret_rva == RVA_RET_LEADER_1 || ret_rva == RVA_RET_NONLEADER_1) {
+    if (ret_rva == g_ret_leader_1 || ret_rva == g_ret_nonleader_1) {
         g_tls_l4 = { ret, start_seg, pt_xz[0], pt_xz[1], (ret != nullptr) };
         return ret;
     }
 
-    if (ret_rva == RVA_RET_LEADER_2 || ret_rva == RVA_RET_NONLEADER_2) {
+    if (ret_rva == g_ret_leader_2 || ret_rva == g_ret_nonleader_2) {
         bool match  = g_tls_l4.valid && (g_tls_l4.lookahead_seg == start_seg);
         void* seg_m = g_tls_l4.seg_member;
         float mx    = g_tls_l4.member_x;
@@ -1763,17 +1828,15 @@ static void __fastcall hooked_order_queue_ticker(void* queue_ctx) {
 // ============================================================================
 // 11. Thread-Safe Suspend/Patch/Resume Installer & Byte-Exact Rollback
 // ============================================================================
-static bool verify_pe_fingerprint(HMODULE mod) {
-    if (!mod) return false;
+static const BuildProfile* match_pe_build_profile(HMODULE mod) {
+    if (!mod) return nullptr;
     auto* base = reinterpret_cast<const uint8_t*>(mod);
     auto* dos  = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
     auto* nt   = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
-    if (nt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64) return false;
-    if (nt->FileHeader.TimeDateStamp != EXPECTED_TIMESTAMP) return false;
-    if (nt->OptionalHeader.SizeOfImage != EXPECTED_SIZE_OF_IMAGE) return false;
-    return true;
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return nullptr;
+    if (nt->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64) return nullptr;
+    return find_build_profile(nt->FileHeader.TimeDateStamp, nt->OptionalHeader.SizeOfImage);
 }
 
 static std::vector<HANDLE> suspend_other_threads() {
@@ -2028,7 +2091,8 @@ __declspec(dllexport) int __stdcall bsc_v4_install_default() {
         return 0;
     }
     HMODULE exe = GetModuleHandleW(nullptr);
-    if (!bsc_v4::verify_pe_fingerprint(exe)) {
+    const bsc_v4::BuildProfile* prof = bsc_v4::match_pe_build_profile(exe);
+    if (!prof) {
         bsc_v4::g_last_error.store(-1);
         return -1;
     }
@@ -2041,34 +2105,46 @@ __declspec(dllexport) int __stdcall bsc_v4_install_default() {
         &self_mod
     );
     uintptr_t base = reinterpret_cast<uintptr_t>(exe);
-    bsc_v4::NativeApis apis;
-    apis.resolve_world_pos      = reinterpret_cast<bsc_v4::ResolveWorldPosFn>(base + bsc_v4::RVA_RESOLVE_WORLD_POS);
-    apis.get_group_speed        = reinterpret_cast<bsc_v4::GetGroupSpeedFn>(base + bsc_v4::RVA_GET_GROUP_SPEED);
-    apis.lookahead_radius       = reinterpret_cast<bsc_v4::LookaheadRadiusFn>(base + bsc_v4::RVA_LOOKAHEAD_RADIUS);
-    apis.route_is_complete      = reinterpret_cast<bsc_v4::RouteIsCompleteFn>(base + bsc_v4::RVA_ROUTE_IS_COMPLETE);
-    apis.slice_free             = reinterpret_cast<bsc_v4::SliceFreeFn>(base + bsc_v4::RVA_SLICE_FREE);
-    apis.slot_reassign          = reinterpret_cast<bsc_v4::SlotReassignFn>(base + bsc_v4::RVA_SLOT_REASSIGN);
-    apis.route_project_member   = reinterpret_cast<bsc_v4::RouteProjectMemberFn>(base + bsc_v4::RVA_ROUTE_PROJECT_MEMBER);
-    apis.cursor_cmp             = reinterpret_cast<bsc_v4::CursorCmpFn>(base + bsc_v4::RVA_CURSOR_CMP);
-    apis.heading_table          = reinterpret_cast<const float*>(base + bsc_v4::RVA_HEADING_TABLE);
-    apis.arena_clear            = reinterpret_cast<bsc_v4::ArenaClearFn>(base + bsc_v4::RVA_ARENA_CLEAR);
-    apis.group_stop_reset       = reinterpret_cast<bsc_v4::GroupStopResetFn>(base + bsc_v4::RVA_GROUP_STOP_RESET);
-    apis.group_member_stop      = reinterpret_cast<bsc_v4::GroupMemberStopFn>(base + bsc_v4::RVA_GROUP_MEMBER_STOP);
-    apis.global_tick_ms         = reinterpret_cast<const uint32_t*>(base + bsc_v4::RVA_GLOBAL_TICK_MS);
-    apis.vtable_attack_order    = base + bsc_v4::RVA_VTABLE_ATTACK_ORDER;
-    apis.vtable_move_order      = base + bsc_v4::RVA_VTABLE_MOVE_ORDER;
-    apis.vtable_melee_shorttask = base + bsc_v4::RVA_VTABLE_MELEE_SHORTTASK;
+    bsc_v4::g_active_profile  = prof;
+    bsc_v4::g_ret_leader_1    = prof->rva_ret_leader_1;
+    bsc_v4::g_ret_leader_2    = prof->rva_ret_leader_2;
+    bsc_v4::g_ret_nonleader_1 = prof->rva_ret_nonleader_1;
+    bsc_v4::g_ret_nonleader_2 = prof->rva_ret_nonleader_2;
 
-    return bsc_v4::install_hooks_custom(
+    bsc_v4::NativeApis apis;
+    apis.resolve_world_pos      = reinterpret_cast<bsc_v4::ResolveWorldPosFn>(base + prof->rva_resolve_world_pos);
+    apis.get_group_speed        = reinterpret_cast<bsc_v4::GetGroupSpeedFn>(base + prof->rva_get_group_speed);
+    apis.lookahead_radius       = reinterpret_cast<bsc_v4::LookaheadRadiusFn>(base + prof->rva_lookahead_radius);
+    apis.route_is_complete      = reinterpret_cast<bsc_v4::RouteIsCompleteFn>(base + prof->rva_route_is_complete);
+    apis.slice_free             = reinterpret_cast<bsc_v4::SliceFreeFn>(base + prof->rva_slice_free);
+    apis.slot_reassign          = reinterpret_cast<bsc_v4::SlotReassignFn>(base + prof->rva_slot_reassign);
+    apis.route_project_member   = reinterpret_cast<bsc_v4::RouteProjectMemberFn>(base + prof->rva_route_project_member);
+    apis.cursor_cmp             = reinterpret_cast<bsc_v4::CursorCmpFn>(base + prof->rva_cursor_cmp);
+    apis.heading_table          = reinterpret_cast<const float*>(base + prof->rva_heading_table);
+    apis.arena_clear            = reinterpret_cast<bsc_v4::ArenaClearFn>(base + prof->rva_arena_clear);
+    apis.group_stop_reset       = reinterpret_cast<bsc_v4::GroupStopResetFn>(base + prof->rva_group_stop_reset);
+    apis.group_member_stop      = reinterpret_cast<bsc_v4::GroupMemberStopFn>(base + prof->rva_group_member_stop);
+    apis.global_tick_ms         = reinterpret_cast<const uint32_t*>(base + prof->rva_global_tick_ms);
+    apis.vtable_attack_order    = base + prof->rva_vtable_attack_order;
+    apis.vtable_move_order      = base + prof->rva_vtable_move_order;
+    apis.vtable_melee_shorttask = base + prof->rva_vtable_melee_shorttask;
+
+    int rc = bsc_v4::install_hooks_custom(
         base,
-        reinterpret_cast<uint8_t*>(base + bsc_v4::RVA_CORRIDOR_SLOT_ENGINE), bsc_v4::PROLOGUE_CORRIDOR_SLOT_ENGINE, sizeof(bsc_v4::PROLOGUE_CORRIDOR_SLOT_ENGINE),
-        reinterpret_cast<uint8_t*>(base + bsc_v4::RVA_GROUP_DISPATCH),       bsc_v4::PROLOGUE_GROUP_DISPATCH,       sizeof(bsc_v4::PROLOGUE_GROUP_DISPATCH),
-        reinterpret_cast<uint8_t*>(base + bsc_v4::RVA_TASK_PRE2),            bsc_v4::PROLOGUE_TASK_PRE2,            sizeof(bsc_v4::PROLOGUE_TASK_PRE2),
-        reinterpret_cast<uint8_t*>(base + bsc_v4::RVA_SEG_LOOKUP),           bsc_v4::PROLOGUE_SEG_LOOKUP,           sizeof(bsc_v4::PROLOGUE_SEG_LOOKUP),
-        reinterpret_cast<uint8_t*>(base + bsc_v4::RVA_ROUTE_EVAL),           bsc_v4::PROLOGUE_ROUTE_EVAL,           sizeof(bsc_v4::PROLOGUE_ROUTE_EVAL),
-        reinterpret_cast<uint8_t*>(base + bsc_v4::RVA_ORDER_QUEUE_TICKER),   bsc_v4::PROLOGUE_ORDER_QUEUE_TICKER,   sizeof(bsc_v4::PROLOGUE_ORDER_QUEUE_TICKER),
+        reinterpret_cast<uint8_t*>(base + prof->rva_corridor_slot_engine), bsc_v4::PROLOGUE_CORRIDOR_SLOT_ENGINE, sizeof(bsc_v4::PROLOGUE_CORRIDOR_SLOT_ENGINE),
+        reinterpret_cast<uint8_t*>(base + prof->rva_group_dispatch),       bsc_v4::PROLOGUE_GROUP_DISPATCH,       sizeof(bsc_v4::PROLOGUE_GROUP_DISPATCH),
+        reinterpret_cast<uint8_t*>(base + prof->rva_task_pre2),            bsc_v4::PROLOGUE_TASK_PRE2,            sizeof(bsc_v4::PROLOGUE_TASK_PRE2),
+        reinterpret_cast<uint8_t*>(base + prof->rva_seg_lookup),           bsc_v4::PROLOGUE_SEG_LOOKUP,           sizeof(bsc_v4::PROLOGUE_SEG_LOOKUP),
+        reinterpret_cast<uint8_t*>(base + prof->rva_route_eval),           bsc_v4::PROLOGUE_ROUTE_EVAL,           sizeof(bsc_v4::PROLOGUE_ROUTE_EVAL),
+        reinterpret_cast<uint8_t*>(base + prof->rva_order_queue_ticker),   bsc_v4::PROLOGUE_ORDER_QUEUE_TICKER,   sizeof(bsc_v4::PROLOGUE_ORDER_QUEUE_TICKER),
         apis
     );
+    if (rc != 0) bsc_v4::g_active_profile = nullptr;
+    return rc;
+}
+
+__declspec(dllexport) const char* __stdcall bsc_v4_get_active_profile() {
+    return bsc_v4::g_active_profile ? bsc_v4::g_active_profile->id : "none";
 }
 
 __declspec(dllexport) int __stdcall bsc_v4_enable() {
@@ -2214,6 +2290,12 @@ static int l_version(lua_State* L) {
     return 1;
 }
 
+static int l_profile(lua_State* L) {
+    const char* p = bsc_v4_get_active_profile();
+    g_lua.pushlstring(L, p, std::strlen(p));
+    return 1;
+}
+
 static int l_install(lua_State* L) {
     g_lua.pushnumber(L, static_cast<Number>(bsc_v4_install_default()));
     return 1;
@@ -2309,12 +2391,13 @@ static int l_get_stats(lua_State* L) {
 
 extern "C" __declspec(dllexport) int luaopen_bsc_native_shift(lua_State* L) {
     if (!L || !bsc_lua51::bind_host_lua()) return 0;
-    bsc_lua51::g_lua.createtable(L, 0, 9);
+    bsc_lua51::g_lua.createtable(L, 0, 10);
     auto reg = [&](const char* name, bsc_lua51::CFunction fn) {
         bsc_lua51::g_lua.pushcclosure(L, fn, 0);
         bsc_lua51::g_lua.setfield(L, -2, name);
     };
     reg("version",            &bsc_lua51::l_version);
+    reg("profile",            &bsc_lua51::l_profile);
     reg("install",            &bsc_lua51::l_install);
     reg("enable",             &bsc_lua51::l_enable);
     reg("disable",            &bsc_lua51::l_disable);

@@ -147,8 +147,18 @@ During live testing on `Warhammer3.exe` (`PID = 31228`), live read-only inspecti
    - **Fix**: Inside Hook 6 (toggleable via bit 6 `0x40`, tracked in `l6_move_to_attack_handoffs`), when `Slot[head] == MoveOrder` and `Slot[head+1] == AttackOrder`, hand off once the unit's active centroid enters `commit_r = clamp(speed * 1.35s, 7m, 13m)` (capped at `40%` of initial distance for short hops, `active_ticks >= 3`, and `dy < 5m` vertical wall guard) by clearing `MoveShortTask` and marking `MoveOrder` complete **without** stopping members. User confirmed live result: **"非常好"**.
 4. **Self-Contained Steam `.pack` Packaging (`luaopen_bsc_native_shift` + PFH5 Builder)**:
    - Added thin native WH3 float32 Lua 5.1 entry (`luaopen_bsc_native_shift`) dynamically binding host `lua_*` symbols exported by `Warhammer3.exe` (`lua_pushnumber @ RVA 0x0183AC88` verified `movss [rax], xmm1`), pinning the DLL via `GET_MODULE_HANDLE_EX_FLAG_PIN`, and flushing per-unit caches on re-entry across consecutive battles.
-   - Added pure ~110-line Lua 5.1 bootstrap loader (`pack_builder/better_shift_command_loader.lua`, zero legacy Lua reissue) and deterministic PFH5 builder (`pack_builder/build_native_pack.py`), passing **`254 / 254`** offline checks + 9-export ABI smoke + PFH5 round-trip verification (`zzz_better_shift_command_steam.pack`, `912,098 B`, zero MinHook dependency).
+   - Added pure ~121-line Lua 5.1 bootstrap loader (`pack_builder/better_shift_command_loader.lua`, zero legacy Lua reissue) and deterministic PFH5 builder (`pack_builder/build_native_pack.py`).
+5. **Live Self-Contained `.pack` Verification & Multi-Version `BuildProfile` Architecture**:
+   - **Live 2-Battle `.pack` Smoke Test (PASSED)**: Dropping `zzz_better_shift_command_steam.pack` directly into `Total War WARHAMMER III\data\` (with zero external injector) produced `bsc_native_shift_boot.log`:
+     ```text
+     [BSC] DLL materialized size=226816 sha256=0205fbe45b52707181802838fec36062f452b03f734aae67b49bad92c3da4603
+     [BSC] ACTIVE version=2.0.0-native-1cc5f0d2 rc=0 (6 native hooks enabled)
+     [BSC] ACTIVE version=2.0.0-native-1cc5f0d2 rc=0 (6 native hooks enabled)
+     ```
+     User confirmed across 2 consecutive battles: **"自动加载了，效果挺好的。"** (skip-rewrite on identical SHA256 + `GET_MODULE_HANDLE_EX_FLAG_PIN` + idempotent per-battle cache flush worked cleanly on Battle #2).
+   - **Multi-Version `BuildProfile` Table + Automated Cross-Build Porter (`tools/port_new_wh3_build.py`)**: Refactored all 26 RVAs into `kBuildProfiles[]` with runtime `(TimeDateStamp, SizeOfImage)` matching (`bsc_v4_get_active_profile()` + Lua `profile()`, 10 exports total). `tools/port_new_wh3_build.py` locates all **26/26 RVAs** via 15 unique `.text` masked AOBs + call-graph/RIP-relative decoding (section-name-agnostic, immune to Denuvo `.tls$`/`.arch` renaming) and verifies **10/10 critical struct offsets** in ~1 second (`26/26` bit-for-bit match & `10/10` offset verification on `1cc5f0d2`).
+   - Updated verification: **`257 / 257`** offline checks PASS + 10-export ABI smoke PASS + PFH5 round-trip verification PASS (`zzz_better_shift_command_steam.pack`, `916,194 B`, `SHA256 = 2f6fa66b...`, `bsc_native_shift.dll`, `227,840 B`, `SHA256 = 642f9d77...`).
 
-### Remaining Gate Before `main` Integration
-- Confirm self-contained `zzz_better_shift_command_steam.pack` dropped directly into `Warhammer3/data/` auto-materializes and loads `bsc_native_shift.dll` cleanly via `package.loadlib` with zero external injector.
-- `GAMEPLAY_FIX_PROVEN` remains `false` in formal metrics until paired vanilla vs patched PSS comparison is archived (live playtest qualitatively confirmed by user as **"非常好"**).
+### Integration Readiness & Honest Metric Boundary
+- All self-contained `.pack` packaging, multi-battle auto-load, and multi-version `BuildProfile` prerequisites for `main` `v2.0.0` integration are **PASSED**.
+- `GAMEPLAY_FIX_PROVEN` remains `false` in formal quantitative metrics until a paired vanilla vs patched PSS comparison is archived (live playtest qualitatively confirmed by user as **"非常好"** and **"自动加载了，效果挺好的。"**).

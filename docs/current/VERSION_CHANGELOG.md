@@ -9,20 +9,21 @@ Canonical version ledger for all native milestones built on top of the R1–R100
 
 ---
 
-## `bsc-native-v4.2.3-1cc5f0d2` (Self-Contained `.pack` RC) — 2026-12-27 (Feature Branch)
-- **Branch**: `feat/shift-attack-exit-7s` (branched from `milestone/native-shift-v4.1-1cc5f0d2` / `0ec6e03`)
-- **Target EXE**: `Warhammer3.exe` (`SHA256 = 1cc5f0d2...`, `TimeDateStamp = 0x6B12164D`, `SizeOfImage = 0x0FCEF000`)
+## `v2.0.0` / `bsc-native-v4.2.3-1cc5f0d2` (Self-Contained `.pack` + `BuildProfile`) — 2026-12-28
+- **Branch / Tag**: `feat/shift-attack-exit-7s` → `main` (`v2.0.0`, milestone tag `bsc-native-v4.2.3-1cc5f0d2`)
+- **Target EXE**: `Warhammer3.exe` (`wh3-1cc5f0d2-ts6B12164D`: `SHA256 = 1cc5f0d2...`, `TimeDateStamp = 0x6B12164D`, `SizeOfImage = 0x0FCEF000`)
 - **Primary Report**: [N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md](N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md)
 - **Source**: [src/native_bridge/experiments/shift_v4_2_attack_exit_1cc5f0d2/](../../src/native_bridge/experiments/shift_v4_2_attack_exit_1cc5f0d2/README.md)
 - **Summary of Changes**:
   - Inherits all 5 frozen v4.1 sharp-turn hooks verbatim and adds **Hook 6 (`order_queue_ticker` @ `RVA 0x03022EA8`, 15B)** covering:
     1. **P2 Native `Shift ATTACK → EXIT MOVE` (7.0s single-pass pull-out, NO auto-looping)**: zero-lag `Group + 0xCF0` per-target physical weapon-reach contact (10 Hz clock `0x03D0F288`), `(UnitRoot, order_serial, target_root)` isolation, native 3-step SC5 teardown (`arena_clear → group_stop_reset → group_member_stop`), plus **`queue_ctx + 0x2D1C = 0x0101`** native `NewPlayerOrder (0x1F58)` handoff exiting `UnitRoot + 0x3C78` melee FSM (preventing 2-tick queue wipe).
     2. **Seamless `Shift MOVE → ATTACK` Momentum Handoff** (flag bit 6 `0x40`, `l6_move_to_attack_handoffs`): eliminates vanilla 2–4s brake-and-reform stall caused by `AttackOrder->vt[0x38] == 0` by handing off at `clamp(speed * 1.35s, 7m, 13m)` (40% proportional cap + 5m elevation guard) without stopping soldiers.
-    3. **Self-Contained Steam `.pack` Packaging**: added WH3 float32 Lua 5.1 C-module export `luaopen_bsc_native_shift` (DLL pinned via `GET_MODULE_HANDLE_EX_FLAG_PIN`, per-battle cache flush on re-entry), pure ~110-line Lua loader (zero legacy Lua reissue), and deterministic PFH5 pack builder (`zzz_better_shift_command_steam.pack`, `912 KB`, zero MinHook dependency).
+    3. **Self-Contained Steam `.pack` Packaging**: WH3 float32 Lua 5.1 C-module export `luaopen_bsc_native_shift` (DLL pinned via `GET_MODULE_HANDLE_EX_FLAG_PIN`, per-battle cache flush on re-entry), pure ~121-line Lua loader (zero legacy Lua reissue), and deterministic PFH5 pack builder (`zzz_better_shift_command_steam.pack`, `916 KB`, zero MinHook dependency).
+    4. **Multi-Version `BuildProfile` Table & Cross-Build Auto-Porter**: Refactored all 26 RVAs into `kBuildProfiles[]` with runtime `(TimeDateStamp, SizeOfImage)` lookup (`bsc_v4_get_active_profile()` + Lua `profile()`, 10 exports total) and added `tools/port_new_wh3_build.py` (resolves all **26/26 RVAs** + verifies **10/10 struct offsets** in ~1s via `.text` masked AOBs + call-graph decoding, independent of Denuvo section names).
 - **Verification**:
-  - Offline: `254/254` checks PASS (all 6 prologues byte-exact against `Warhammer3.exe`, all 11 Hook 6 scenarios, `40.2M+` concurrent MT calls) + 9-export ABI smoke PASS (`216 B` stats, `KERNEL32.dll` + Windows UCRT only) + PFH5 `.pack` round-trip verification PASS.
-  - Live: Direct injection on `PID 31228` confirmed by user (**"非常好"**) for 7.0s pull-out (`2/2` exact `70`-tick exits) and seamless `Move → Attack`. Self-contained `.pack` drop-in `data/` smoke test pending before `main` integration.
-- **Status**: `SEARCH_CANDIDATE = true` | `ROOT_CAUSE_PROVEN = true` | `GAMEPLAY_FIX_PROVEN = false` *(pending `.pack` drop-in smoke + paired PSS archive)*.
+  - Offline: `257/257` checks PASS (`BuildProfile` lookup + all 6 prologues byte-exact against `Warhammer3.exe`, all 11 Hook 6 scenarios, `33.7M+` concurrent MT calls) + 10-export ABI smoke PASS (`216 B` stats, `KERNEL32.dll` + Windows UCRT only) + PFH5 `.pack` round-trip verification PASS + `port_new_wh3_build.py` `26/26` RVAs & `10/10` struct offsets PASS.
+  - Live: Direct injection on `PID 31228` confirmed (**"非常好"**) for 7.0s pull-out (`2/2` exact `70`-tick exits) & seamless `Move → Attack`; self-contained `zzz_better_shift_command_steam.pack` dropped directly into `data/` auto-materialized and activated across **2 consecutive battles** (`bsc_native_shift_boot.log`: `ACTIVE version=2.0.0-native-1cc5f0d2 rc=0` x2; user confirmed **"自动加载了，效果挺好的。"**).
+- **Status**: `SEARCH_CANDIDATE = true` | `ROOT_CAUSE_PROVEN = true` | `GAMEPLAY_FIX_PROVEN = false` *(live `.pack` verified by user; formal paired vanilla-vs-patched PSS archive pending)*.
 
 ---
 

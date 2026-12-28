@@ -92,7 +92,15 @@ static void test_exe_bytes() {
                 bsc_v4::PROLOGUE_ROUTE_EVAL, sizeof(bsc_v4::PROLOGUE_ROUTE_EVAL));
     check_bytes("Hook 6 prologue (0x03022EA8)", bsc_v4::RVA_ORDER_QUEUE_TICKER,
                 bsc_v4::PROLOGUE_ORDER_QUEUE_TICKER, sizeof(bsc_v4::PROLOGUE_ORDER_QUEUE_TICKER));
-    std::printf("[PASS] Test 1: PE fingerprint & all 6 hook prologues match Warhammer3.exe byte-for-byte!\n");
+    // BuildProfile lookup verification
+    {
+        const bsc_v4::BuildProfile* p_ok = bsc_v4::find_build_profile(0x6B12164Du, 0x0FCEF000u);
+        CHECK(p_ok != nullptr && std::strcmp(p_ok->id, "wh3-1cc5f0d2-ts6B12164D") == 0, "BuildProfile matches 1cc5f0d2");
+        CHECK(bsc_v4::find_build_profile(0xDEADBEEFu, 0x0FCEF000u) == nullptr, "BuildProfile rejects unknown timestamp");
+        CHECK(bsc_v4::find_build_profile(0x6B12164Du, 0x12345678u) == nullptr, "BuildProfile rejects unknown SizeOfImage");
+    }
+
+    std::printf("[PASS] Test 1: PE fingerprint, BuildProfile lookup & all 6 hook prologues match Warhammer3.exe byte-for-byte!\n");
 }
 
 // ============================================================================

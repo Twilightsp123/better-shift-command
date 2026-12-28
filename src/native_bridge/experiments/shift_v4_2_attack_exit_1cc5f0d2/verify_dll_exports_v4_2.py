@@ -14,6 +14,7 @@ dll = ctypes.WinDLL(DLL_PATH)
 
 exports = [
     "bsc_v4_install_default",
+    "bsc_v4_get_active_profile",
     "bsc_v4_enable",
     "bsc_v4_disable",
     "bsc_v4_set_flags",
@@ -51,6 +52,9 @@ assert dll.bsc_v4_set_attack_exit_ms(7000) == 0, "hold_ms == 7000 should return 
 assert dll.bsc_v4_disable() == 0, "disable should return 0"
 assert dll.bsc_v4_uninstall() == 0, "uninstall when not installed should return 0"
 
+dll.bsc_v4_get_active_profile.restype = ctypes.c_char_p
+assert dll.bsc_v4_get_active_profile() == b"none", "active profile before install must be 'none'"
+
 # luaopen_bsc_native_shift(nullptr) must return 0 cleanly without crashing
 dll.luaopen_bsc_native_shift.argtypes = [ctypes.c_void_p]
 dll.luaopen_bsc_native_shift.restype = ctypes.c_int32
@@ -61,4 +65,4 @@ dll.bsc_v4_get_stats(ctypes.byref(st))
 assert ctypes.sizeof(st) == 27 * 8, f"Unexpected stats struct size: {ctypes.sizeof(st)}"
 assert all(getattr(st, f) == 0 for f, _ in BscV4StatsSnapshot._fields_), "Initial stats should be all zero"
 
-print(f"[PASS] DLL v4.2 ABI smoke test passed! All 9 exports verified (incl. luaopen_bsc_native_shift), PE guard rejected python.exe (rc={rc}), stats={ctypes.sizeof(st)}B.")
+print(f"[PASS] DLL v4.2 ABI smoke test passed! All 10 exports verified (incl. BuildProfile + luaopen_bsc_native_shift), PE guard rejected python.exe (rc={rc}), stats={ctypes.sizeof(st)}B.")
