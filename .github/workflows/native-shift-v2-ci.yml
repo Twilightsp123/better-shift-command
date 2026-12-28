@@ -1,0 +1,62 @@
+name: BSC Native Shift v2.0.0 Offline Build & Pack CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/native_shift/**'
+      - 'VERSION'
+      - 'PACK_NAME'
+      - 'BUILD_WINDOWS.md'
+      - '.github/workflows/native-shift-v2-ci.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/native_shift/**'
+      - 'VERSION'
+      - 'PACK_NAME'
+      - 'BUILD_WINDOWS.md'
+      - '.github/workflows/native-shift-v2-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build_and_verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify version & canonical pack contract
+        shell: pwsh
+        run: |
+          $ver = (Get-Content VERSION -Raw).Trim()
+          $pack = (Get-Content PACK_NAME -Raw).Trim()
+          if ($ver -notmatch '^v\d+\.\d+\.\d+$') { throw "Invalid semantic VERSION: $ver" }
+          if ($pack -ne 'zzz_better_shift_command_steam.pack') { throw "Unexpected PACK_NAME: $pack" }
+          if (Test-Path 'src/better_shift_command.lua') { throw "Legacy Lua reissue controller must remain retired under archive/v1_3_0_corepath/" }
+          Write-Host "Contract OK: VERSION=$ver PACK_NAME=$pack"
+
+      - name: Compile bsc_native_shift.dll & run offline tests (MinGW-w64)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build_ci | Out-Null
+          g++ --version
+          g++ -shared -O2 -s -std=c++17 -Wall -Wextra -Werror -static src/native_shift/bsc_native_shift.cpp -o build_ci/bsc_native_shift.dll
+          g++ -O2 -std=c++17 -Wall -Wextra -Werror -static src/native_shift/test_offline.cpp -o build_ci/test_offline.exe
+          .\build_ci\test_offline.exe
+
+      - name: Verify DLL 10-export ABI, PE guard refusal, PFH5 pack & porter syntax
+        shell: pwsh
+        run: |
+          python -B src/native_shift/verify_dll_exports.py build_ci/bsc_native_shift.dll
+          python -B src/native_shift/pack_builder/build_native_pack.py build_ci/bsc_native_shift.dll build_ci/zzz_better_shift_command_steam.pack
+          python -B -m py_compile src/native_shift/tools/port_new_wh3_build.py src/native_shift/verify_dll_exports.py src/native_shift/pack_builder/build_native_pack.py src/native_shift/v4_2_loader.py

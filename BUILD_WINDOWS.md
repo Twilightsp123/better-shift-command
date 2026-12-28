@@ -1,56 +1,65 @@
-# Windows build — Better Shift Command v1.3.0
+# Windows Build & Porting Guide — Better Shift Command v2.0.0
 
-This is the current build entrypoint for future maintainers.
+Canonical build, verification, packaging, and cross-version porting instructions for **Better Shift Command v2.0.0** (Windows x64).
 
 ## Requirements
 
 - Windows x64
-- Visual Studio 2019 / MSVC v142
-- MASM / ml64
-- CMake
-- current build-locked `Warhammer3.exe` matching `docs/CURRENT_BUILD_MAP.md`
+- MinGW-w64 / GCC x64 (`g++` with C++17 & static runtime support)
+- Python 3.10+ (standard library only — zero pip dependencies)
+- Optional (for Test 1 exact prologue check & cross-version porting): local read-only copy of `Warhammer3.exe`
 
-## Pre-build checks
+No Visual Studio, CMake, MASM, or MinHook is required for `v2.0.0`.
 
-Run from the repository root:
+## 1. Compile, Test & Package (`zzz_better_shift_command_steam.pack`)
 
-```text
-python maintenance_tools/check_corepath_rc8.py
-python maintenance_tools/audit_evidence_wiring.py
-python maintenance_tools/check_tpol_t1h.py
-python maintenance_tools/check_documentation_contract.py
-python tools/prebuild_contract_check.py
+Run from the repository root (PowerShell; keep build outputs outside Git tracking, e.g. `D:\AI_TOOLS\Temp\bsc_build\` or `build_out\`):
+
+```powershell
+New-Item -ItemType Directory -Force -Path build_out | Out-Null
+
+# 1. Compile standalone stripped static DLL (~228 KB, imports ONLY KERNEL32.dll + Windows UCRT)
+g++ -shared -O2 -s -std=c++17 -Wall -Wextra -Werror -static `
+    src/native_shift/bsc_native_shift.cpp -o build_out/bsc_native_shift.dll
+
+# 2. Compile & run standalone offline test suite
+#    (257 checks when Warhammer3.exe is available; skips Test 1 cleanly on EXE-free CI runners)
+g++ -O2 -std=c++17 -Wall -Wextra -Werror -static `
+    src/native_shift/test_offline.cpp -o build_out/test_offline.exe
+.\build_out\test_offline.exe
+
+# 3. Verify all 10 DLL exports + PE guard refusal (loads in python.exe, expects rc = -1)
+python -B src/native_shift/verify_dll_exports.py build_out/bsc_native_shift.dll
+
+# 4. Build & round-trip verify self-contained Steam PFH5 .pack
+python -B src/native_shift/pack_builder/build_native_pack.py `
+    build_out/bsc_native_shift.dll build_out/zzz_better_shift_command_steam.pack
 ```
 
-All must pass before compiling.
+## 2. Install & Verify in Total War: WARHAMMER III
 
-## Build Native Bridge
+1. Copy `build_out/zzz_better_shift_command_steam.pack` into `Total War WARHAMMER III\data\`.
+2. Enable `zzz_better_shift_command_steam.pack` in the game launcher (no external injector or proxy DLL needed).
+3. Enter any battle and verify `Total War WARHAMMER III\bsc_native_shift_boot.log` prints:
+   ```text
+   [BSC] ACTIVE version=2.0.0-native-1cc5f0d2 rc=0 (6 native hooks enabled)
+   ```
 
-Use the existing `src/native_bridge/CMakeLists.txt` with an x64 VS2019/v142 configuration. The resulting binary must be:
+## 3. Porting to a Future `Warhammer3.exe` Update (~1 Second)
 
-`wh3_native_bridge.dll`
+When Creative Assembly releases a new `Warhammer3.exe`:
 
-Run the existing Windows CTest suite and retain `backend_private_process`, `module_private_process`, and `mid_function_hook_smoke` coverage.
-
-## Build pack
-
-The canonical output filename is always:
-
-`zzz_better_shift_command_steam.pack`
-
-Example:
-
-```text
-python maintenance_tools/build_corepath_rc8.py build_win/Release/wh3_native_bridge.dll output/zzz_better_shift_command_steam.pack
-python maintenance_tools/verify_corepath_rc8.py output/zzz_better_shift_command_steam.pack build_win/Release/wh3_native_bridge.dll
+```powershell
+python -B src/native_shift/tools/port_new_wh3_build.py "D:\path\to\new\Warhammer3.exe"
 ```
 
-The tool filenames retain `corepath_rc8` because they enforce the current CorePath architecture contract. That is an engineering implementation name, not the Mod version.
+1. Verify `[PASS] Located ALL 26/26 RVAs uniquely` and `[INFO] Struct offsets verified: 10/10`.
+   - If any struct offset reports a mismatch, inspect the changed instruction before adding the profile.
+2. Append the emitted `BuildProfile` entry to `kBuildProfiles[]` in `src/native_shift/bsc_native_shift.cpp` (keep previous profiles intact for multi-version compatibility).
+3. Re-run Step 1 above (compile, offline tests, ABI smoke, PFH5 pack build) and verify `bsc_native_shift_boot.log` in-game.
 
-## Delivery naming
+## Delivery Naming Rules
 
-Use a stable release-oriented name, for example:
-
-`BetterShiftCommand_v1.3.0_Windows_Delivery.zip`
-
-Do not encode RC/D1/T1H/native-fix suffixes into the formal release version or public pack filename.
+- Canonical Steam pack filename: **`zzz_better_shift_command_steam.pack`**
+- Formal version: clean semantic version (`v2.0.0`, never `RC`/`T1H`/`movevtfix` suffixes)
+- Never commit `Warhammer3.exe`, compiled `.dll`, `.exe`, `.pack`, or `__pycache__/` into Git.

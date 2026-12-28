@@ -1,57 +1,46 @@
 {
-  "schema": 3,
+  "schema": 4,
   "project": "Better Shift Command",
-  "formal_version": "1.3.0",
-  "version_tag": "v1.3.0",
-  "artifact_status": "GITHUB_MAINTENANCE_ARCHIVE",
+  "formal_version": "2.0.0",
+  "version_tag": "v2.0.0",
+  "artifact_status": "ACTIVE_MAIN_SOURCE_RELEASE",
   "canonical_pack_name": "zzz_better_shift_command_steam.pack",
   "pack_generated_in_this_archive": false,
-  "controller_version": "1.3.0",
-  "run_id": "V1_3_0",
-  "build_marker": "BETTER_SHIFT_COMMAND_V1.3.0",
-  "native_bridge_compatibility_id": "1.0.17-corepath-wh3-6c104-movevtfix",
+  "architecture": "native_shift_6_hooks_self_contained_pack",
   "platform": "Windows x64",
-  "target_wh3_sha256": "6c104a63aacc4d865f78e6d198185f830a43255ae18367ad6be906f5f3433297",
-  "upstream_behavior_baseline": {
-    "repository": "Twilightsp123/better-shift-command",
-    "commit": "0b690d59940e23e475de332a82cfecf072961977",
-    "release": "v1.2.2",
-    "note": "Historical behavior ancestry; formal maintained project version is v1.3.0."
-  },
-  "native_policy": {
-    "mandatory_core_hooks": 16,
-    "optional_static_sites": [
-      "contact_pair",
-      "smart_guard"
-    ],
-    "contact_pair_runtime": "STAGED_DISABLED",
-    "smart_guard_runtime": "STAGED_DISABLED",
-    "physical_evidence": "QUARANTINED",
-    "safe_stop": "QUIT_TO_WINDOWS_ONLY_CURRENTLY"
-  },
-  "policy_architecture": {
-    "design_stream": "BSC-TPOL-D1",
-    "implemented_internal_stage": "BSC-TPOL-T1H",
-    "mct_ui": "NOT_REGISTERED",
-    "default_policy": "SMOOTH_HIDDEN",
-    "minimum_engagement_time_seconds": 3.0,
-    "movement_policy_fields": "RESERVED_NOT_RUNTIME_WIRED"
-  },
-  "validation": {
-    "controller_jobs": "19/19 PASS",
-    "mutations": "40/40 CAUGHT",
-    "portable_native_ctest": "13/13 PASS",
-    "asan_ubsan_ctest": "13/13 PASS",
-    "windows_native_ctest": "14/14 PASS",
-    "mandatory_guards": "16/16 PASS"
-  },
-  "current_open_work": [
-    "Move-to-Attack terminal handoff",
-    "SC6 immediate-successor MOVE adopt/soft-adopt",
-    "transition hysteresis",
-    "future visible MCT UI wiring",
-    "separate battle lifecycle/teardown closure"
+  "legacy_lua_controller": "RETIRED_AND_ARCHIVED_AT_archive/v1_3_0_corepath",
+  "build_profiles": [
+    {
+      "id": "wh3-1cc5f0d2-ts6B12164D",
+      "target_wh3_sha256": "1cc5f0d28af854586e1c66322954bab63b3ce08c3c3cf4121772cbe5a23c4b1e",
+      "timestamp": "0x6B12164D",
+      "size_of_image": "0x0FCEF000",
+      "status": "VERIFIED_OFFLINE_AND_LIVE_PACK_2_BATTLES"
+    }
   ],
-  "archive_policy": "CURRENT_DOCS_OVERRIDE_HISTORY; archives and runtime logs preserve original historical version strings",
+  "native_hooks": 6,
+  "dll_exports": 10,
+  "runtime_dependencies": [
+    "KERNEL32.dll",
+    "Windows UCRT (api-ms-win-crt-*)"
+  ],
+  "validation": {
+    "offline_suite": "257/257 PASS (6 prologues byte-exact, 11 Hook 6 scenarios, 33.7M+ concurrent MT calls)",
+    "dll_abi_smoke": "10/10 exports PASS, PE guard refusal PASS",
+    "pfh5_pack_roundtrip": "PASS (zero MinHook, zero legacy Lua reissue)",
+    "cross_build_porter": "26/26 RVAs bit-for-bit + 10/10 struct offsets PASS on 1cc5f0d2",
+    "live_pack_smoke": "PASS across 2 consecutive battles (bsc_native_shift_boot.log rc=0 x2)"
+  },
+  "status_flags": {
+    "SEARCH_CANDIDATE": true,
+    "ROOT_CAUSE_PROVEN": true,
+    "GAMEPLAY_FIX_PROVEN": false,
+    "note": "Live self-contained .pack behavior qualitatively verified by user; formal paired vanilla-vs-patched PSS archive pending."
+  },
+  "upstream_milestones": {
+    "v4_1_frozen_tag": "bsc-native-v4.1-1cc5f0d2",
+    "v4_2_3_feature_tag": "bsc-native-v4.2.3-1cc5f0d2",
+    "v1_3_0_archived_tag": "v1.3.0"
+  },
   "documentation_entrypoint": "README_FIRST.md"
 }

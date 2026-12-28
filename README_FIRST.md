@@ -1,69 +1,35 @@
-# READ THIS FIRST — Better Shift Command v1.3.0
+# READ THIS FIRST — Better Shift Command v2.0.0
 
-**Formal project version:** `v1.3.0`  
+**Formal project version:** `v2.0.0`  
 **Canonical Steam pack filename:** `zzz_better_shift_command_steam.pack`
 
-This repository/archive is the long-term maintenance source for Better Shift Command. Internal labels such as `COREPATH-RC8`, `BSC-TPOL-D1`, `T1H`, and `movevtfix` are maintenance-history / architecture labels only. They are **not** the public Mod version.
+## Architecture Transition (`v1.3.0` → `v2.0.0`)
 
-## Important packaging rule
+`v2.0.0` replaces the legacy `v1.3.0` CorePath 16-hook bridge + Lua order-reissue controller with a **self-contained 6-hook Native Shift Engine** ([`src/native_shift/`](src/native_shift/README.md)):
 
-This archive does **not** generate or replace your already-renamed Steam pack. The canonical published/install filename is:
+- **No legacy Lua controller**: The `v1.3.0` active Lua reissue scripts (`src/better_shift_command.lua`, `source/better_shift_command.lua`, `r1_v3_*.lua`) have been archived under [`archive/v1_3_0_corepath/`](archive/v1_3_0_corepath/README.md) to eliminate dual-writer order conflicts and `MOVE → ATTACK` regressions.
+- **No external injector / no MinHook dependency**: The built `zzz_better_shift_command_steam.pack` embeds a stripped static x64 DLL (`bsc_native_shift.dll`, imports only `KERNEL32.dll` + Windows UCRT) plus a ~121-line pure Lua bootstrapper (`script\battle\mod\better_shift_command.lua`) that materializes the DLL once and loads `luaopen_bsc_native_shift` directly via WH3's native `package.loadlib` (float32 Lua 5.1 host ABI).
+- **Multi-version `BuildProfile` table (`kBuildProfiles[]`)**: All 26 `Warhammer3.exe` RVAs are stored per-build and matched at runtime via `(TimeDateStamp, SizeOfImage)` + exact 6-prologue verification. Unsupported game versions refuse cleanly (`rc < 0`) without patching memory.
+- **Automated cross-build porting**: [`src/native_shift/tools/port_new_wh3_build.py`](src/native_shift/tools/port_new_wh3_build.py) locates all 26/26 RVAs and verifies 10/10 critical struct offsets from any new `Warhammer3.exe` in ~1 second.
 
-`zzz_better_shift_command_steam.pack`
+## Current Runtime Identity
 
-The older installable T1H pack that existed before formal version normalization is preserved under:
+- **Formal version**: `v2.0.0`
+- **Active `BuildProfile` ID**: `wh3-1cc5f0d2-ts6B12164D`
+- **Target `Warhammer3.exe`**: `SHA256 = 1cc5f0d28af854586e1c66322954bab63b3ce08c3c3cf4121772cbe5a23c4b1e` (`TimeDateStamp = 0x6B12164D`, `SizeOfImage = 0x0FCEF000`)
+- **Native hooks**: 6 reversible x64 hooks (5 sharp-turn hooks from frozen `v4.1` + Hook 6 `order_queue_ticker` for 7.0s `Shift ATTACK → EXIT MOVE` and seamless `Shift MOVE → ATTACK`)
+- **Formal status flags**: `SEARCH_CANDIDATE = true` | `ROOT_CAUSE_PROVEN = true` | `GAMEPLAY_FIX_PROVEN = false` *(self-contained `.pack` verified live across 2 consecutive battles; formal paired vanilla-vs-patched PSS comparison archive pending)*
 
-`archive/pre_v130_installable_pack/`
+## Maintainer Reading Order
 
-It is historical/reference material and must not be mistaken for the formal v1.3.0 release artifact.
-
-## Current runtime identity
-
-- Mod/controller version: **v1.3.0**
-- Upstream behavior ancestry: v1.2.2 + SC1–SC6 maintenance line
-- Native Bridge compatibility/build ID: `1.0.17-corepath-wh3-6c104-movevtfix`
-- Target WH3 SHA256: `6c104a63aacc4d865f78e6d198185f830a43255ae18367ad6be906f5f3433297`
-- Mandatory Native hooks: 16
-- Physical evidence: **QUARANTINED**
-- MCT UI: **not exposed yet**
-- Hidden policy/profile interface: present
-- Minimum Engagement Time default: **3.0 s**
-
-The Native Bridge string is an internal compatibility/build identifier, not the Mod version.
-
-## Mandatory maintainer reading order
-
-1. `README_FIRST.md`
+1. `README_FIRST.md` (this file)
 2. `README.md`
-3. `docs/MAINTAINER_INDEX.md`
-4. `docs/VERSION_POLICY.md`
-5. `docs/ARCHITECTURE_STATUS_20260929.md`
-6. `docs/OPEN_ISSUES.md`
-7. `docs/ASSUMPTION_LEDGER.md`
-8. `docs/TEST_MATRIX.md`
-9. `docs/CURRENT_BUILD_MAP.md`
-10. `docs/DECISION_LOG.md`
-11. `docs/VERSION_LINEAGE.md`
-12. `docs/PROVENANCE.md`
-13. `docs/HISTORY_COVERAGE.md`
-14. `docs/design/HIDDEN_MCT_INTERFACE_T1H.md`
-15. `docs/design/MCT_POLICY_SCHEMA_D1.md`
-16. `docs/design/BSC_TRANSITION_POLICY_ARCHITECTURE_D1.md`
-17. `docs/DEVELOPMENT_HISTORY.md` only for historical context
+3. `BUILD_WINDOWS.md`
+4. `src/native_shift/README.md`
+5. `docs/current/VERSION_CHANGELOG.md`
+6. `docs/current/N1_R101_NATIVE_SHIFT_V4_1_CORNER_COMMIT_MILESTONE.md`
+7. `docs/current/N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md`
+8. `docs/current/PRODUCT_CONTRACT.md` & `docs/current/N1_SUCCESS_CRITERIA_AND_STOP_RULES_20261105.md`
+9. `CHANGELOG.md`
 
-## Current architecture status
-
-The current production behavior still uses the existing SC1–SC6 transition decisions. The new Transition Policy architecture has a hidden profile/MCT interface scaffold, but the smoothness changes planned for T2 are not yet active.
-
-The next gameplay work is therefore still:
-
-- Move→Attack terminal handoff;
-- immediate-successor MOVE adopt/soft-adopt in SC6;
-- transition hysteresis;
-- later visible MCT wiring.
-
-Battle teardown/hang remains a separate lifecycle stream and must not be mixed into transition-policy changes.
-
-## H4 experimental architecture frozen separately
-
-H4's **speed-first approximate intermediate MOVE waypoint** design and its exact source/tests are preserved under `archive/h4_soft_speed_20261009/` and `docs/design/T2_MOVE_H4_FROZEN_ARCHITECTURE_20261009.md`. This freezes the future architecture contract; it does **not** replace the current v1.3.0 runtime, 9.0.1 Native lock, release PACK, or authorize a Steam update. The source was originally validated offline in H4 CI and partially in the user's WH3 9.0.2 battle; remaining Native rollback and broad gameplay tests are open.
+Historical `v1.3.0` CorePath documents (`docs/ARCHITECTURE_STATUS_20260929.md`, `src/native_bridge/`, `archive/v1_3_0_corepath/`, `archive/h4_soft_speed_20261009/`) remain preserved for provenance and do not override `v2.0.0` runtime files.
