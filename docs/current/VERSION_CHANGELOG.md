@@ -12,8 +12,8 @@ Canonical version ledger for all native milestones built on top of the R1–R100
 ## `v2.0.0` / `bsc-native-v4.2.3-1cc5f0d2` (Self-Contained `.pack` + `BuildProfile`) — 2026-12-28
 - **Branch / Tag**: `feat/shift-attack-exit-7s` → `main` (`v2.0.0`, milestone tag `bsc-native-v4.2.3-1cc5f0d2`)
 - **Target EXE**: `Warhammer3.exe` (`wh3-1cc5f0d2-ts6B12164D`: `SHA256 = 1cc5f0d2...`, `TimeDateStamp = 0x6B12164D`, `SizeOfImage = 0x0FCEF000`)
-- **Primary Report**: [N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md](N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md)
-- **Source**: [src/native_bridge/experiments/shift_v4_2_attack_exit_1cc5f0d2/](../../src/native_bridge/experiments/shift_v4_2_attack_exit_1cc5f0d2/README.md)
+- **Primary Reports**: [N1_FINAL_ROOT_CAUSE_AND_V2_ARCHITECTURE_SUMMARY.md](N1_FINAL_ROOT_CAUSE_AND_V2_ARCHITECTURE_SUMMARY.md) · [N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md](N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md)
+- **Canonical Production Source (`main`)**: [src/native_shift/](../../src/native_shift/README.md) (feature branch history on `feat/shift-attack-exit-7s`)
 - **Summary of Changes**:
   - Inherits all 5 frozen v4.1 sharp-turn hooks verbatim and adds **Hook 6 (`order_queue_ticker` @ `RVA 0x03022EA8`, 15B)** covering:
     1. **P2 Native `Shift ATTACK → EXIT MOVE` (7.0s single-pass pull-out, NO auto-looping)**: zero-lag `Group + 0xCF0` per-target physical weapon-reach contact (10 Hz clock `0x03D0F288`), `(UnitRoot, order_serial, target_root)` isolation, native 3-step SC5 teardown (`arena_clear → group_stop_reset → group_member_stop`), plus **`queue_ctx + 0x2D1C = 0x0101`** native `NewPlayerOrder (0x1F58)` handoff exiting `UnitRoot + 0x3C78` melee FSM (preventing 2-tick queue wipe).
@@ -31,7 +31,7 @@ Canonical version ledger for all native milestones built on top of the R1–R100
 - **Branch**: `milestone/native-shift-v4.1-1cc5f0d2`
 - **Target EXE**: `Warhammer3.exe` (`SHA256 = 1cc5f0d2...`, `TimeDateStamp = 0x6B12164D`, `SizeOfImage = 0x0FCEF000`)
 - **Primary Report**: [N1_R101_NATIVE_SHIFT_V4_1_CORNER_COMMIT_MILESTONE.md](N1_R101_NATIVE_SHIFT_V4_1_CORNER_COMMIT_MILESTONE.md)
-- **Source**: [src/native_bridge/experiments/shift_v4_1_1cc5f0d2/](../../src/native_bridge/experiments/shift_v4_1_1cc5f0d2/README.md)
+- **Source**: Frozen on branch `milestone/native-shift-v4.1-1cc5f0d2` / tag `bsc-native-v4.1-1cc5f0d2` (superseded in `main` by [src/native_shift/](../../src/native_shift/README.md))
 - **Summary of Changes**:
   - **Method 1 (5 Reversible Native Hooks)** on `0x030BCB18`, `0x0328F664`, `0x032745F4`, `0x03272988`, `0x02F4B56C`: skips `>70°` zero-radius Shift wedges, extrapolates unclamped parallel ranks with siege wall-rollback, triggers native `slot_reassign(param_2 = 1)` on sharp bends, guards airborne units (`UnitRoot + 0x154 != 0`) and special navmesh (`+0x88/+0x94 != 0`), and preserves `0°–45°` wheeling / ordinary RMB / `Shift MOVE -> ATTACK`.
   - **v4.1 Unified `12.0m` Corner-Commit State Machine**: Fixed the v4 `2.0–2.75s` corner stall caused by Hook 2 (`24m`) vs Hook 3 (`6m`) threshold deadlock + CA's unswappable officer `m[0]` in `slot_matcher` (`0x1430A9D90`). At `rem > 12m`, Hook 5 holds lookahead at `(last_pre_q, 1.0)`; at `rem <= 12m`, Hook 2 directly commits `task->cursor = (next_q, 0.0f)` and triggers full uncrossing `la_pair[0]` down `next_q` (`0.00s` stall in offline sim).

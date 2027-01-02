@@ -24,12 +24,13 @@
 
 1. `README_FIRST.md` (this file)
 2. `README.md`
-3. `BUILD_WINDOWS.md`
-4. `src/native_shift/README.md`
-5. `docs/current/VERSION_CHANGELOG.md`
-6. `docs/current/N1_R101_NATIVE_SHIFT_V4_1_CORNER_COMMIT_MILESTONE.md`
-7. `docs/current/N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md`
-8. `docs/current/PRODUCT_CONTRACT.md` & `docs/current/N1_SUCCESS_CRITERIA_AND_STOP_RULES_20261105.md`
-9. `CHANGELOG.md`
+3. `docs/MAINTAINER_INDEX.md`
+4. `BUILD_WINDOWS.md`
+5. `docs/current/N1_FINAL_ROOT_CAUSE_AND_V2_ARCHITECTURE_SUMMARY.md`
+6. `src/native_shift/README.md`
+7. `docs/current/VERSION_CHANGELOG.md`
+8. `docs/current/N1_R101_NATIVE_SHIFT_V4_1_CORNER_COMMIT_MILESTONE.md` & `docs/current/N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md`
+9. `docs/current/PRODUCT_CONTRACT.md` & `docs/current/N1_SUCCESS_CRITERIA_AND_STOP_RULES_20261105.md`
+10. `CHANGELOG.md`
 
 Historical `v1.3.0` CorePath documents (`docs/ARCHITECTURE_STATUS_20260929.md`, `src/native_bridge/`, `archive/v1_3_0_corepath/`, `archive/h4_soft_speed_20261009/`) remain preserved for provenance and do not override `v2.0.0` runtime files.

@@ -1,93 +1,53 @@
-# Maintainer Index — read this before history
+# Maintainer Index — Read This Before History (`v2.0.0`)
 
-This file is the **navigation authority** for this maintenance package. Its purpose is to prevent a maintainer from reading one historical branch, one RC number, or one old architecture description and treating it as the current design.
+This file is the **navigation authority** for the Better Shift Command repository. Its purpose is to keep the active `v2.0.0` Native Shift Engine clearly separated from archived `v1.3.0` CorePath / H4 historical materials.
 
-## 1. Document authority
+## 1. Document Authority Order
 
-When documents disagree, use this order:
+When documents disagree, use this order (highest authority first):
 
-1. **Runtime/source truth:** current source and build-locked guards.
-2. **Current-state docs:** `ARCHITECTURE_STATUS_20260929.md`, `OPEN_ISSUES.md`, `ASSUMPTION_LEDGER.md`, `TEST_MATRIX.md`, `CURRENT_BUILD_MAP.md`.
-3. **Implemented TPOL scaffold + approved-next design:** `docs/design/HIDDEN_MCT_INTERFACE_T1H.md` describes the implemented hidden profile scaffold; `docs/design/BSC_TRANSITION_POLICY_ARCHITECTURE_D1.md` and companion docs describe later T2/T3 behavior. Implemented source wins where the design remains future-facing.
-4. **Current decisions:** `DECISION_LOG.md`.
-5. **Version identity / provenance:** `VERSION_LINEAGE.md`, `PROVENANCE.md`, `HISTORY_COVERAGE.md`, root `RELEASE_MANIFEST.json`.
-6. **Change description:** root `COREPATH_CHANGELOG.md`, `src/native_bridge/CHANGELOG.md`.
-7. **Historical narrative:** `DEVELOPMENT_HISTORY.md`.
-8. **Archives / old patches / old test instructions:** `archive/`.
+1. **Runtime / source truth**: [`src/native_shift/bsc_native_shift.cpp`](../src/native_shift/bsc_native_shift.cpp), [`src/native_shift/pack_builder/`](../src/native_shift/pack_builder/better_shift_command_loader.lua), [`VERSION`](../VERSION) (`v2.0.0`), [`PACK_NAME`](../PACK_NAME) (`zzz_better_shift_command_steam.pack`), and [`RELEASE_MANIFEST.json`](../RELEASE_MANIFEST.json).
+2. **Active `v2.0.0` architecture, root-cause & build docs**:
+   - [`README_FIRST.md`](../README_FIRST.md) & [`README.md`](../README.md)
+   - [`BUILD_WINDOWS.md`](../BUILD_WINDOWS.md)
+   - [`docs/current/N1_FINAL_ROOT_CAUSE_AND_V2_ARCHITECTURE_SUMMARY.md`](current/N1_FINAL_ROOT_CAUSE_AND_V2_ARCHITECTURE_SUMMARY.md)
+   - [`docs/current/VERSION_CHANGELOG.md`](current/VERSION_CHANGELOG.md)
+   - [`docs/current/N1_R101_NATIVE_SHIFT_V4_1_CORNER_COMMIT_MILESTONE.md`](current/N1_R101_NATIVE_SHIFT_V4_1_CORNER_COMMIT_MILESTONE.md)
+   - [`docs/current/N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md`](current/N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md)
+3. **Product contract & acceptance rules**: [`docs/current/PRODUCT_CONTRACT.md`](current/PRODUCT_CONTRACT.md), [`docs/current/N1_SUCCESS_CRITERIA_AND_STOP_RULES_20261105.md`](current/N1_SUCCESS_CRITERIA_AND_STOP_RULES_20261105.md), [`docs/current/README.md`](current/README.md).
+4. **Public changelog**: [`CHANGELOG.md`](../CHANGELOG.md).
+5. **Historical `v1.3.0` CorePath & H4 records** (provenance only — do **not** override `v2.0.0`):
+   - `docs/ARCHITECTURE_STATUS_20260929.md`, `docs/CURRENT_BUILD_MAP.md`, `docs/OPEN_ISSUES.md`, `docs/ASSUMPTION_LEDGER.md`, `docs/TEST_MATRIX.md`, `docs/DECISION_LOG.md`, `docs/DEVELOPMENT_HISTORY.md`, `src/native_bridge/`, `archive/v1_3_0_corepath/`, `archive/h4_soft_speed_20261009/`.
 
-A lower tier can explain **why** something happened, but it cannot silently override a higher-tier current fact.
+## 2. Current Active Runtime Baseline (`v2.0.0`)
 
-## 2. Current state, not history
+- **Formal version**: `v2.0.0` (Git tag `v2.0.0`, branch `main`)
+- **Canonical Steam pack filename**: `zzz_better_shift_command_steam.pack`
+- **Architecture**: Self-contained 6-hook Native Shift Engine (`src/native_shift/`) + ~121-line pure WH3 Lua 5.1 bootstrapper (`package.loadlib` → `luaopen_bsc_native_shift`, float32 host ABI, `GET_MODULE_HANDLE_EX_FLAG_PIN`).
+- **Runtime dependencies**: `KERNEL32.dll` + Windows UCRT only (zero MinHook, zero external injector, zero legacy Lua order re-issue).
+- **Supported `BuildProfile` table (`kBuildProfiles[]`)**:
+  - `wh3-1cc5f0d2-ts6B12164D` (`SHA256 = 1cc5f0d2...`, `TimeDateStamp = 0x6B12164D`, `SizeOfImage = 0x0FCEF000`)
+- **Cross-build porting tool**: `src/native_shift/tools/port_new_wh3_build.py` (26/26 RVAs + 10/10 struct offsets verified in ~1s).
+- **CI workflow**: `.github/workflows/native-shift-v2-ci.yml` (`windows-latest`, MinGW-w64 compile + offline suite + 10-export ABI smoke + PFH5 pack round-trip).
+- **Formal status flags**: `SEARCH_CANDIDATE = true` | `ROOT_CAUSE_PROVEN = true` | `GAMEPLAY_FIX_PROVEN = false` *(self-contained `.pack` live-verified across 2 consecutive battles; formal paired vanilla-vs-patched PSS quantitative archive pending)*.
 
-Current runtime baseline / design stage:
+## 3. Quick Map: What Each Document Answers
 
-- formal maintained Mod version: **v1.3.0**;
-- upstream gameplay behavior ancestry: **v1.2.2**;
-- current controller version: `1.3.0`;
-- native candidate: `1.0.17-corepath-wh3-6c104-movevtfix`;
-- target WH3 SHA: `6c104a63aacc4d865f78e6d198185f830a43255ae18367ad6be906f5f3433297`;
-- mandatory hooks: **16**;
-- physical Evidence V3 production gate: **QUARANTINED**;
-- ContactPair runtime: **STAGED_DISABLED**;
-- Smart Guard runtime: **STAGED_DISABLED**;
-- current runtime stage: Move-VTable correction built and exercised in WH3; gameplay smoothness/lifecycle work remains open;
-- transition design stream: **`BSC-TPOL-D1`**;
-- implemented substage: **`BSC-TPOL-T1H`** hidden profile/MCT scaffold;
-- visible BSC MCT UI: **not registered**;
-- movement transition behavior: still current CorePath baseline until T2.
+| Document | Use it to answer |
+|---|---|
+| `docs/current/N1_FINAL_ROOT_CAUSE_AND_V2_ARCHITECTURE_SUMMARY.md` | Exact address-backed explanation of why Shift sharp turns crowd, CA's design gap, and how all 6 hooks fix it |
+| `BUILD_WINDOWS.md` | How to compile `bsc_native_shift.dll`, run tests, build `zzz_better_shift_command_steam.pack`, and port to a new `Warhammer3.exe` |
+| `docs/current/VERSION_CHANGELOG.md` | Milestone-by-milestone native development ledger (`R100` → `v4.1` → `v4.2.3` → `v2.0.0`) |
+| `docs/current/N1_R101_NATIVE_SHIFT_V4_1_CORNER_COMMIT_MILESTONE.md` | Full 7-layer sharp-turn RE proof, v4 corner-stall root cause (`m[0]` officer lock), and unified `12.0m` commit fix |
+| `docs/current/N1_R102_SHIFT_ATTACK_EXIT_7S_DESIGN_AND_PROTOTYPE.md` | Hook 6 (`0x03022EA8`) 7.0s `Shift ATTACK → EXIT MOVE`, `0x2D1C = 0x0101` melee-FSM exit, and seamless `MOVE → ATTACK` |
+| `src/native_shift/README.md` | Production file inventory, `BuildProfile` table, and runtime exports |
+| `archive/v1_3_0_corepath/README.md` | Why the legacy `v1.3.0` Lua order-reissue controller was retired and preserved read-only |
+| `docs/current/README.md` | Complete chronological index of R1–R102 native reverse-engineering reports |
 
-## 3. What each document answers
+## 4. Mandatory Maintenance Rules
 
-| Document | Use it to answer | Do not use it for |
-|---|---|---|
-| `ARCHITECTURE_STATUS_20260929.md` | What runtime is now vs what D1 is approved to become | Historical archaeology |
-| `OPEN_ISSUES.md` | What is unfinished now | Listing every old failure |
-| `design/HIDDEN_MCT_INTERFACE_T1H.md` | What policy/MCT scaffold is actually implemented now | Claiming T2 movement behavior is live |
-| `design/BSC_TRANSITION_POLICY_ARCHITECTURE_D1.md` | Approved next transition architecture | Claiming unimplemented T2/T3 behavior is already live |
-| `design/MCT_POLICY_SCHEMA_D1.md` | Stable user-facing preset/slider model | Raw Native/RE settings |
-| `design/TRANSITION_POLICY_MIGRATION_D1.md` | Stage order and promotion gates | Skipping directly to all-at-once implementation |
-| `design/TRANSITION_POLICY_TEST_PLAN_D1.md` | Tests required for D1 promotion | Treating design intent as PASS evidence |
-| `ASSUMPTION_LEDGER.md` | What reverse-engineered fact is proven/unverified/retracted | Gameplay chronology |
-| `TEST_MATRIX.md` | What has actually passed | Inferring semantics from a unit test alone |
-| `CURRENT_BUILD_MAP.md` | Current build-locked RVAs/guards | Other WH3 builds |
-| `DECISION_LOG.md` | Why architecture/trade-off decisions were made | Raw version chronology |
-| `VERSION_LINEAGE.md` | Which `RC2`, `SC5`, `v1.0.16`, etc. belongs to which stream | Detailed implementation |
-| `PROVENANCE.md` | Where current baselines/archives came from | Current bug status |
-| `HISTORY_COVERAGE.md` | Which eras are fully/partially preserved | Treating gaps as evidence |
-| `DEVELOPMENT_HISTORY.md` | Long narrative of problems/solutions | Current authority |
-| `src/native_bridge/CHANGELOG.md` | Native-bridge evolution | BSC Controller release status |
-| `archive/` | Reproduce/inspect old work | Current release gating |
-
-## 4. Fast triage rules
-
-Before proposing a fix, answer in this order:
-
-1. Is the problem in `OPEN_ISSUES.md`, or is it a newly observed regression?
-2. Which version stream owns it? Use `VERSION_LINEAGE.md`.
-3. Does the proposed fix rely on a reverse-engineered field? Check `ASSUMPTION_LEDGER.md` first.
-4. Does an existing decision prohibit/promote this architecture? Check `DECISION_LOG.md`.
-5. Which test gate would prove the fix? Update `TEST_MATRIX.md` and the package-specific test instruction.
-6. Only then read the relevant section of `DEVELOPMENT_HISTORY.md` / archive for context.
-
-## 5. Important current prohibitions
-
-- Do not restore `Entity +0x18 = MovementComponent*` as fact; it is **RETRACTED**.
-- Do not make Entity/Component/Alive/ContactPair a CorePath release prerequisite without a new promotion decision in `ASSUMPTION_LEDGER.md` + `DECISION_LOG.md`.
-- Do not count ContactPair as the 17th mandatory hook in RC8.
-- Do not stop the observer on normal battle completion; safe-stop is Quit-to-Windows only.
-- Do not treat `current_target()`, UI command lines, sticky `melee`, or ACK alone as exact execution identity.
-- Do not interpret one bare `RCx` label without its version stream.
-
-## 6. Historical reading rule
-
-`DEVELOPMENT_HISTORY.md` preserves what engineers believed **at that time**. Where it discusses Evidence V3, EntitySnapshot, MovementComponent, ContactPair, or old Native ABI strings, read those passages as historical unless a current-state document explicitly re-promotes the claim.
-
-When a future maintainer discovers a conflict, fix the navigation/current-state docs first and record the resolution in `DECISION_LOG.md`; do not simply delete the historical record.
-
-## 7. D1 promotion rule
-
-`BSC-TPOL-D1` remains the design stream. `BSC-TPOL-T1H` is the first implemented substage: hidden PolicyProfile/MCT scaffolding only. T2 movement behavior and T3 visible MCT are still future work. Source behavior wins any disagreement with a design-only section.
-
-## H4 soft waypoint — frozen architecture reference (2026-10-09)
-
-**FROZEN DESIGN / SOURCE REFERENCE, NOT RELEASE:** User accepted the speed-first soft waypoint model with observed WH3 9.0.2 H4 early steering. Complete reference Controller, fixture and Native verification cases are pinned in `archive/h4_soft_speed_20261009/` with SHA1 Git blob contract, and architecture decisions/remaining risk in `docs/design/T2_MOVE_H4_FROZEN_ARCHITECTURE_20261009.md`. Do not treat this as a replacement for the active main v1.3.0 source, 9.0.1 Native lock or Steam package. Full H4 candidate remains in `maintenance/t2move-h4-soft-corner-speed`. Native i+2 rollback and more extensive movement scenarios remain open.
+- Never restore legacy Lua order-reissue (`archive/v1_3_0_corepath/`) alongside `src/native_shift/`.
+- Never commit commercial `Warhammer3.exe`, compiled `.dll`/`.exe`/`.pack`, or `__pycache__/` into Git.
+- Never publish to Steam Workshop without explicit maintainer approval.
+- Keep frozen milestone `milestone/native-shift-v4.1-1cc5f0d2` / tag `bsc-native-v4.1-1cc5f0d2` and archived H4 baseline (`archive/h4_soft_speed_20261009/`) untouched.
+- When updating `kBuildProfiles[]` for a new WH3 patch, always run `port_new_wh3_build.py` (confirm `10/10` struct offsets match), run `test_offline.exe`, `verify_dll_exports.py`, and `build_native_pack.py`, and record the new profile in `docs/current/VERSION_CHANGELOG.md` and `RELEASE_MANIFEST.json`.

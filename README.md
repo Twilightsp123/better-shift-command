@@ -33,7 +33,8 @@ Native Shift-queue movement & melee pull-out fix for **Total War: WARHAMMER III*
 ## Repository Layout
 
 - `src/native_shift/` — Canonical `v2.0.0` Native Shift C++ source (`BuildProfile[]`), offline test suite, ABI verifier, PFH5 `.pack` builder, and cross-build auto-porter.
-- `docs/current/` — Authoritative R1–R102 research reports, product contract, success criteria, and native version changelog (`docs/current/VERSION_CHANGELOG.md`).
+- `docs/current/` — Authoritative R1–R102 research reports, final root-cause & architecture summary ([`N1_FINAL_ROOT_CAUSE_AND_V2_ARCHITECTURE_SUMMARY.md`](docs/current/N1_FINAL_ROOT_CAUSE_AND_V2_ARCHITECTURE_SUMMARY.md)), product contract, success criteria, and native version changelog ([`VERSION_CHANGELOG.md`](docs/current/VERSION_CHANGELOG.md)).
+- `docs/MAINTAINER_INDEX.md` — Document authority hierarchy and maintenance checklist.
 - `archive/v1_3_0_corepath/` — Retired `v1.3.0` Lua order-reissue controller archived cleanly to prevent dual-writer conflicts.
 - `archive/h4_soft_speed_20261009/` — Frozen historical H4 archive (untouched).
 
